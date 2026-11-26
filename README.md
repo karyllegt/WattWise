@@ -17,33 +17,55 @@ All data is managed in-memory using an efficient, contiguous 72-byte record stru
 
 ---
 
-## 2. System Requirements
+## 2. Quick Start: Zero-Installation 1-Click Execution (For Class Labs & Any Device)
 
-### For Windows x86-64 (Local Development):
-- **Operating System:** Windows 10 / 11 (64-bit).
-- **Assembler:** NASM 2.15 or newer (tested on NASM 3.01).
-- **Linker / C Toolchain:** MinGW-w64 GCC 8.0+ (tested on GCC 16.2.0 with UCRT/MSVCRT).
-- **Shell:** Command Prompt (`cmd.exe`) or PowerShell.
-- **Hardware Architecture:** x86-64 / AMD64.
+If you are using a school/class computer laboratory computer or any device where **NASM and GCC are not installed or cannot be configured**:
 
-### For Online Compilers (Linux x86-64):
-- **Compatible Platforms:** OnlineGDB, JDoodle, Compiler Explorer, Replit.
-- **Compiler Mode:** NASM / Assembly (x86-64 Linux).
-- **Linker Flag:** `gcc -no-pie` (if linking via GCC).
+> **You do NOT need to install anything!**  
+> Simply double-click **`Run_WattWise.bat`** in the root directory, or navigate into `windows/` and run **`wattwise_with_hacks.exe`** (or **`wattwise.exe`**).  
+> The compiled standalone executables run immediately on any 64-bit Windows machine without administrative access.
+
+If your instructor requires you to **rebuild or compile from Assembly source code** during laboratory:
+> Double-click **`Build_All.bat`** or **`windows/build_hacks.bat`**.  
+> The build script features **Smart Auto-Detection**: it scans the system for installed compilers (including hidden lab paths like `C:\MinGW`, `C:\Program Files\NASM`, `C:\CodeBlocks`), and if missing, it **automatically downloads portable standalone tools** without requiring admin privileges!
 
 ---
 
-## 3. Project Folder Structure
+## 3. System Requirements
+
+### For Windows x86-64 (Local Development):
+- **Operating System:** Windows 10 / 11 (64-bit).
+- **Assembler (if building):** NASM 2.15 or newer (or auto-downloaded by script).
+- **Linker / C Toolchain (if building):** MinGW-w64 GCC (or auto-downloaded by script).
+- **Shell:** Command Prompt (`cmd.exe`) or PowerShell.
+
+### For Online Compilers (Linux x86-64):
+- **Compatible Platforms:** OnlineGDB, JDoodle, Compiler Explorer, Replit.
+- **Compiler Mode:** NASM / Assembly (x86-64 Linux pure syscalls).
+
+---
+
+## 4. Project Folder Structure
 
 ```
 WattWise/
 │
+├── Run_WattWise.bat               # 1-click launcher for ANY Windows PC (zero setup)
+├── Build_All.bat                  # 1-click smart builder for both Assembly editions
+│
 ├── windows/
 │   ├── wattwise.asm               # Standard Windows x86-64 NASM source code (baseline)
 │   ├── wattwise_with_hacks.asm    # High-Performance edition with hardware CPU hacks (bonus criteria)
-│   ├── build.bat                  # 1-click build script for baseline version
-│   ├── build_hacks.bat            # 1-click build script for CPU-optimized edition
-│   └── README.md                  # Windows-specific quick reference
+│   ├── build.bat                  # Smart build script for baseline version (with auto-downloader)
+│   ├── build_hacks.bat            # Smart build script for CPU-optimized edition
+│   ├── build_all.bat              # Compiles both Windows editions in one click
+│   ├── setup_tools.bat            # Automated portable toolchain setup script
+│   ├── setup_tools.ps1            # Zero-admin PowerShell portable toolchain downloader
+│   ├── run_baseline.bat           # 1-click launcher for baseline version
+│   ├── run_hacks.bat              # 1-click launcher for CPU-optimized version
+│   ├── wattwise.exe               # Standalone 64-bit baseline executable
+│   ├── wattwise_with_hacks.exe    # Standalone 64-bit CPU-optimized executable
+│   └── README.md                  # Windows-specific quick reference & lab instructions
 │
 ├── online/
 │   └── wattwise.asm               # Linux x86-64 NASM source code (pure syscalls, online compilers)
@@ -52,7 +74,8 @@ WattWise/
 │   ├── system-architecture.md     # System architecture, calling conventions & memory layout
 │   ├── CODE_EXPLANATION.md        # Technical & beginner-friendly procedure documentation + defense Q&A
 │   ├── CODE_EXPLANATION_HACKS.md  # Deep dive into CPU hacks: reciprocal div, LEA scaling, CMOV
-│   └── TEST_REPORT.md             # Comprehensive quality assurance and 3-cycle test report
+│   ├── TEST_REPORT.md             # Comprehensive quality assurance and 4-cycle test report
+│   └── AUDIT_REPORT.md            # Technical audit of changes, mathematical proofs & lab safeguards
 │
 └── README.md                      # Primary project guide and user manual
 ```
@@ -268,6 +291,7 @@ Rate Applied: PHP 12.00 per kWh (30-day projection)
 | `relocation truncated to fit: IMAGE_REL_AMD64_ADDR32` | SIB addressing used 32-bit absolute displacements against `.bss`. | Use RIP-relative `lea` to load the array base pointer, then add register offsets. (Already resolved in current code). |
 | Program crashes immediately when calling `printf` | Misaligned stack pointer (`RSP % 16 != 0`). | Ensure every procedure adjusts RSP so that RSP is 16-byte aligned before `CALL`. (Already resolved in current code). |
 | `[!] Error: Invalid numeric input.` | User typed non-digit characters (e.g. letters or negative signs). | Enter clean positive whole numbers (e.g. `75` or `12`). |
+| `Unsupported 16-Bit Application` error | The `.exe` binary was corrupted, empty, or truncated (< 10 KB). | Run `Build_All.bat` or `build.bat` to re-compile the full 64-bit PE binary (~78 KB). The launchers now automatically detect and delete any corrupted executable. |
 | Missing DLL errors (`msvcrt.dll` or `api-ms-win-crt-...`) | Outdated C runtime on legacy Windows installations. | Install the Microsoft Visual C++ Redistributable or run via MinGW-w64 shell. |
 
 ---

@@ -6,6 +6,10 @@
 *.so
 *.bin
 
+# Allow pre-compiled standalone production executables for zero-install execution
+!windows/wattwise.exe
+!windows/wattwise_with_hacks.exe
+
 # Temporary test outputs and scratch logs
 *.tmp
 *.log

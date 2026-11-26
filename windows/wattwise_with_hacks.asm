@@ -129,9 +129,9 @@ section .data
     tbl_cons_hdr    db "+------+------------------------+-----------------+-------------------+", 10, \
                        "| ID   | Appliance Name         | Daily Usage     | Monthly Usage     |", 10, \
                        "+------+------------------------+-----------------+-------------------+", 10, 0
-    tbl_cons_row    db "| %-4lld | %-22.22s | %10lld.%02lld kWh | %12lld.%02lld kWh |", 10, 0
+    tbl_cons_row    db "| %-4lld | %-22.22s | %8lld.%02lld kWh | %10lld.%02lld kWh |", 10, 0
     tbl_cons_ftr    db "+------+------------------------+-----------------+-------------------+", 10, \
-                       "| TOTAL HOUSEHOLD CONSUMPTION   | %10lld.%02lld kWh | %12lld.%02lld kWh |", 10, \
+                       "| TOTAL HOUSEHOLD CONSUMPTION   | %8lld.%02lld kWh | %10lld.%02lld kWh |", 10, \
                        "+-------------------------------+-----------------+-------------------+", 10, 0
 
     ; Electricity Bill Strings
@@ -143,19 +143,19 @@ section .data
                        "+------+------------------------+-------------------+--------------------+", 10, \
                        "| ID   | Appliance Name         | Monthly Usage     | Monthly Cost (PHP) |", 10, \
                        "+------+------------------------+-------------------+--------------------+", 10, 0
-    tbl_bill_row    db "| %-4lld | %-22.22s | %12lld.%02lld kWh | PHP %14lld.%02lld |", 10, 0
+    tbl_bill_row    db "| %-4lld | %-22.22s | %10lld.%02lld kWh | PHP %11lld.%02lld |", 10, 0
     tbl_bill_ftr    db "+------+------------------------+-------------------+--------------------+", 10, \
-                       "| TOTAL ESTIMATED MONTHLY BILL                       | PHP %14lld.%02lld |", 10, \
+                       "| TOTAL ESTIMATED MONTHLY BILL                       | PHP %11lld.%02lld |", 10, \
                        "+---------------------------------------------------+--------------------+", 10, 0
 
     ; Energy Ranking Strings
     hdr_ranking     db 10, ">>> [7] ENERGY CONSUMPTION RANKING <<<", 10, \
                            "Appliances sorted from highest to lowest energy consumption.", 10, 0
-    tbl_rank_hdr    db "+------+------+------------------------+-------------------+---------------+", 10, \
-                       "| Rank | ID   | Appliance Name         | Monthly Usage     | Share of Total|", 10, \
-                       "+------+------+------------------------+-------------------+---------------+", 10, 0
-    tbl_rank_row    db "| #%-3lld | %-4lld | %-22.22s | %12lld.%02lld kWh | %11lld.%02lld%% |", 10, 0
-    tbl_rank_ftr    db "+------+------+------------------------+-------------------+---------------+", 10, 0
+    tbl_rank_hdr    db "+------+------+------------------------+-------------------+----------------+", 10, \
+                       "| Rank | ID   | Appliance Name         | Monthly Usage     | Share of Total |", 10, \
+                       "+------+------+------------------------+-------------------+----------------+", 10, 0
+    tbl_rank_row    db "| #%-3lld | %-4lld | %-22.22s | %10lld.%02lld kWh | %10lld.%02lld%% |", 10, 0
+    tbl_rank_ftr    db "+------+------+------------------------+-------------------+----------------+", 10, 0
     msg_top_consumer_str db 10, "[*] HIGHEST CONSUMER: '%s' (ID #%lld) uses %lld.%02lld kWh/month (%lld.%02lld%% of household total)", 10, 0
 
     ; Recommendations Strings
