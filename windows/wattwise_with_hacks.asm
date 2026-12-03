@@ -1219,15 +1219,15 @@ calculate_consumption:
     mov [rsp + 40], rax         ; 6th arg: monthly whole
     mov [rsp + 48], rdx         ; 7th arg: monthly frac
 
+    lea rcx, [tbl_cons_row]     ; 1st arg: fmt
+    mov rdx, [rsi + OFFSET_ID]  ; 2nd arg: ID
+    lea r8, [rsi + OFFSET_NAME] ; 3rd arg: Name
+
     ; CPU HACK: Format daily: whole = r12 / 100, frac = r12 % 100 via fast_divmod100
     mov rax, r12
     call fast_divmod100
     mov r9, rax                 ; 4th arg: daily whole
     mov [rsp + 32], rdx         ; 5th arg: daily frac
-
-    lea rcx, [tbl_cons_row]     ; 1st arg: fmt
-    mov rdx, [rsi + OFFSET_ID]  ; 2nd arg: ID
-    lea r8, [rsi + OFFSET_NAME] ; 3rd arg: Name
     call printf
 
     inc rbx
@@ -1336,8 +1336,7 @@ calculate_bill:
     imul rax, [rsi + OFFSET_HOURS]
     call fast_divmod10
     lea rax, [rax + rax * 2]    ; rax = daily * 3
-    lea rax, [rax + rax * 4]    ; rax = (daily * 3) * 5 = daily * 15
-    add rax, rax                ; rax = daily * 30
+    lea rax, [rax + rax * 4]    ; rax = (daily * 3) * 5
     mov r13, rax                ; r13 = monthly kWh hundredths
 
     ; CPU HACK: Cost hundredths = (monthly_hundredths * rate_hundredths) / 100 via fast_divmod100
@@ -1469,7 +1468,7 @@ energy_ranking:
     ; Eliminates branch mispredictions on every array element comparison!
     mov rax, [r11 + r13 * 8]
     cmp rax, [r11 + r12 * 8]
-    cmovg r12, r13              ; If rank_kwh[j] > rank_kwh[max_idx], max_idx = j (branchless!)
+    cmovl r12, r13              ; If rank_kwh[j] > rank_kwh[max_idx], max_idx = j (branchless!)
 
     inc r13
     jmp .sort_inner
@@ -1686,7 +1685,6 @@ energy_recommendations:
     jbe .chk_mod
     lea rcx, [rec_high_cons]
     call printf
-    jmp .next_app
 
 .chk_mod:
     cmp r14, 5000

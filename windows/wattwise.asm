@@ -1122,6 +1122,10 @@ calculate_consumption:
     mov [rsp + 40], rax         ; 6th arg: monthly whole
     mov [rsp + 48], rdx         ; 7th arg: monthly frac
 
+    lea rcx, [tbl_cons_row]     ; 1st arg: fmt
+    mov rdx, [rsi + OFFSET_ID]  ; 2nd arg: ID
+    lea r8, [rsi + OFFSET_NAME] ; 3rd arg: Name
+
     ; Format daily: whole = r12 / 100, frac = r12 % 100
     mov rax, r12
     xor edx, edx
@@ -1129,10 +1133,6 @@ calculate_consumption:
     div r10
     mov r9, rax                 ; 4th arg: daily whole
     mov [rsp + 32], rdx         ; 5th arg: daily frac
-
-    lea rcx, [tbl_cons_row]     ; 1st arg: fmt
-    mov rdx, [rsi + OFFSET_ID]  ; 2nd arg: ID
-    lea r8, [rsi + OFFSET_NAME] ; 3rd arg: Name
     call printf
 
     inc rbx
@@ -1245,7 +1245,7 @@ calculate_bill:
     xor edx, edx
     mov r10, 10
     div r10
-    imul rax, 30
+    imul rax, 15
     mov r13, rax                ; r13 = monthly kWh hundredths
 
     ; Cost hundredths = (monthly_hundredths * rate_hundredths) / 100
@@ -1380,7 +1380,7 @@ energy_ranking:
 
     mov rax, [r11 + r13 * 8]
     cmp rax, [r11 + r12 * 8]
-    jle .next_inner
+    jge .next_inner
     mov r12, r13                ; new max_idx = j
 
 .next_inner:
@@ -1605,7 +1605,6 @@ energy_recommendations:
     jbe .chk_mod
     lea rcx, [rec_high_cons]
     call printf
-    jmp .next_app
 
 .chk_mod:
     cmp r14, 5000
