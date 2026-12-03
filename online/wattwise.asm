@@ -1,43 +1,40 @@
-; ==============================================================================
-; WattWise - Household Electricity Consumption Tracker
-; Architecture: Linux x86-64 (System V AMD64 ABI)
-; Compatible with: Online Compilers (OnlineGDB, JDoodle, Compiler Explorer, etc.)
-; Assembler: NASM (format: elf64)
-; Linker: GCC (e.g. gcc -no-pie wattwise.o -o wattwise)
-; ==============================================================================
+; =====================================================
+; WATTWISE - LINUX x64 (PANG ONLINE COMPILER / GDB)
+; nasm -f elf64 wattwise.asm -o wattwise.o && gcc -no-pie wattwise.o -o wattwise
+; =====================================================
 
 default rel
 bits 64
 
-; ------------------------------------------------------------------------------
-; External C library functions
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; MGA C FUNCTIONS NA IMPORTED
+; -----------------------------------------------------
 extern printf
 extern getchar
 extern puts
 extern fflush
 extern exit
 
-; ------------------------------------------------------------------------------
-; Constants
-; ------------------------------------------------------------------------------
-RECORD_SIZE     equ 72          ; Size of each appliance record in bytes
-MAX_RECORDS     equ 20          ; Maximum number of records supported
-NAME_LEN        equ 32          ; Max characters for appliance name (inc. null)
+; -----------------------------------------------------
+; MGA CONSTANTS
+; -----------------------------------------------------
+RECORD_SIZE     equ 72          ; 72 BYTES BAWAT RECORD
+MAX_RECORDS     equ 20          ; MAX 20 LANG PWEDE
+NAME_LEN        equ 32          ; MAX 31 CHARS + NULL TERMINATOR
 
-; Offsets within each appliance record
-OFFSET_ID       equ 0           ; uint64 (8 bytes)
-OFFSET_NAME     equ 8           ; char[32] (32 bytes)
-OFFSET_WATT     equ 40          ; uint64 (8 bytes)
-OFFSET_HOURS    equ 48          ; uint64 (8 bytes)
-OFFSET_PAD      equ 56          ; 16 bytes reserved
+; OFFSETS SA LOOB NG RECORD STRUCT
+OFFSET_ID       equ 0           ; 8 bytes
+OFFSET_NAME     equ 8           ; 32 bytes string
+OFFSET_WATT     equ 40          ; 8 bytes
+OFFSET_HOURS    equ 48          ; 8 bytes
+OFFSET_PAD      equ 56          ; PADDING LANG TO (16 bytes)
 
 section .data
-    ; State variables
+    ; BILANG NG MGA NAKALAGAY AT NEXT ID
     appliance_count dq 0
     next_id         dq 1
 
-    ; Common Strings & UI Headers
+    ; MGA MENU AT BANNER STRINGS
     banner_line     db "==================================================================", 10, 0
     banner_sub      db "------------------------------------------------------------------", 10, 0
     title_banner    db 10, \
@@ -64,7 +61,7 @@ section .data
     str_full_db     db 10, "[!] Error: Database capacity reached (maximum 20 appliances).", 10, 0
     str_goodbye     db 10, "Thank you for using WattWise! Goodbye.", 10, 0
 
-    ; Register Appliance Strings
+    ; STRINGS PARA SA REGISTER
     hdr_register    db 10, ">>> [1] REGISTER NEW APPLIANCE <<<", 10, 0
     prompt_name     db "Enter appliance name: ", 0
     prompt_watt     db "Enter rated wattage (Watts, 1 - 100000): ", 0
@@ -75,7 +72,7 @@ section .data
     err_hour_range  db "[!] Error: Daily operating hours must be between 1 and 24 hours.", 10, 0
     msg_reg_success db 10, "[+] Appliance '%s' successfully registered with ID #%lld!", 10, 0
 
-    ; View Appliances Strings
+    ; STRINGS PARA SA VIEW TABLE
     hdr_view        db 10, ">>> [2] REGISTERED APPLIANCES <<<", 10, 0
     tbl_view_hdr    db "+------+------------------------+--------------+-----------------+", 10, \
                        "| ID   | Appliance Name         | Wattage (W)  | Daily Hours (h) |", 10, \
@@ -84,7 +81,7 @@ section .data
     tbl_view_ftr    db "+------+------------------------+--------------+-----------------+", 10, \
                        "Total Appliances: %lld", 10, 0
 
-    ; Update Appliance Strings
+    ; STRINGS PARA SA UPDATE
     hdr_update      db 10, ">>> [3] UPDATE APPLIANCE <<<", 10, 0
     prompt_upd_id   db "Enter Appliance ID to update: ", 0
     err_id_notfound db "[!] Error: Appliance with ID #%lld does not exist.", 10, 0
@@ -95,12 +92,12 @@ section .data
                            "Enter updated values:", 10, 0
     msg_upd_success db 10, "[+] Appliance #%lld successfully updated!", 10, 0
 
-    ; Delete Appliance Strings
+    ; STRINGS PARA SA DELETE
     hdr_delete      db 10, ">>> [4] DELETE APPLIANCE <<<", 10, 0
     prompt_del_id   db "Enter Appliance ID to delete: ", 0
     msg_del_success db 10, "[+] Appliance #%lld ('%s') successfully deleted.", 10, 0
 
-    ; Electricity Consumption Strings
+    ; STRINGS PARA SA KWH CONSUMPTION
     hdr_consumption db 10, ">>> [5] ELECTRICITY CONSUMPTION ANALYSIS <<<", 10, \
                            "Formula: Daily kWh = (Watts * Hours) / 1000", 10, \
                            "         Monthly kWh = Daily kWh * 30 days", 10, 0
@@ -112,7 +109,7 @@ section .data
                        "| TOTAL HOUSEHOLD CONSUMPTION   | %8lld.%02lld kWh | %10lld.%02lld kWh |", 10, \
                        "+-------------------------------+-----------------+-------------------+", 10, 0
 
-    ; Electricity Bill Strings
+    ; STRINGS PARA SA BILLING
     hdr_bill        db 10, ">>> [6] ELECTRICITY BILL ESTIMATION <<<", 10, \
                            "Calculates estimated monthly cost based on electricity rate.", 10, 0
     prompt_rate     db "Enter electricity tariff rate per kWh (PHP, e.g. 12.00): ", 0
@@ -126,7 +123,7 @@ section .data
                        "| TOTAL ESTIMATED MONTHLY BILL                       | PHP %11lld.%02lld |", 10, \
                        "+---------------------------------------------------+--------------------+", 10, 0
 
-    ; Energy Ranking Strings
+    ; STRINGS PARA SA RANKING
     hdr_ranking     db 10, ">>> [7] ENERGY CONSUMPTION RANKING <<<", 10, \
                            "Appliances sorted from highest to lowest energy consumption.", 10, 0
     tbl_rank_hdr    db "+------+------+------------------------+-------------------+----------------+", 10, \
@@ -136,7 +133,7 @@ section .data
     tbl_rank_ftr    db "+------+------+------------------------+-------------------+----------------+", 10, 0
     msg_top_consumer_str db 10, "[*] HIGHEST CONSUMER: '%s' (ID #%lld) uses %lld.%02lld kWh/month (%lld.%02lld%% of household total)", 10, 0
 
-    ; Recommendations Strings
+    ; STRINGS PARA SA RECOMMENDATIONS
     hdr_recommend   db 10, ">>> [8] ENERGY-SAVING RECOMMENDATIONS <<<", 10, \
                            "Personalized energy efficiency assessment for registered devices.", 10, 0
     rec_app_hdr     db 10, "--- Device #%lld: %s (%lld W, %lld hrs/day, %lld.%02lld kWh/mo) ---", 10, 0
@@ -164,37 +161,37 @@ section .data
                            "======================================================================", 10, 0
 
 section .bss
-    ; Appliance storage: up to 20 records of 72 bytes each = 1440 bytes
+    ; STORAGE NG 20 APPLIANCES SA MEMORY (WALANG FILE SAVING)
     appliance_table resb (MAX_RECORDS * RECORD_SIZE)
 
-    ; Line input buffers
+    ; BUFFER PARA SA INPUT NG USER
     line_buf        resb 128
     temp_name       resb NAME_LEN
 
-    ; Ranking arrays
-    rank_indices    resq MAX_RECORDS    ; Record index (0..count-1)
-    rank_kwh        resq MAX_RECORDS    ; Monthly kWh in hundredths
+    ; ARRAYS PARA SA SORTING / RANKING
+    rank_indices    resq MAX_RECORDS    ; index ng record
+    rank_kwh        resq MAX_RECORDS    ; monthly kWh (x100 para walang float)
 
-; ==============================================================================
-; CODE SECTION (System V AMD64 ABI: RDI, RSI, RDX, RCX, R8, R9)
-; ==============================================================================
+; -----------------------------------------------------
+; CODE SECTION - LINUX ABI (RDI RSI RDX RCX R8 R9)
+; -----------------------------------------------------
 section .text
 global main
 
-; ------------------------------------------------------------------------------
-; flush_stdout: Flushes stdout buffer
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; FLUSH STDOUT PARA DI MA-BUFFER
+; -----------------------------------------------------
 flush_stdout:
     push rbp
     mov rbp, rsp
-    xor edi, edi                ; NULL = flush all streams
+    xor edi, edi                ; 0 = flush lahat
     call fflush
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; main: Program entry point
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; MAIN LOOP NG PROGRAM
+; -----------------------------------------------------
 main:
     push rbp
     mov rbp, rsp
@@ -289,9 +286,9 @@ main:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; display_menu: Prints banner and menu choices
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; DISPLAY NG MAIN MENU
+; -----------------------------------------------------
 display_menu:
     push rbp
     mov rbp, rsp
@@ -305,9 +302,9 @@ display_menu:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; wait_for_enter: Prompts and waits for [Enter]
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; HINTAY MAG PRESS ENTER
+; -----------------------------------------------------
 wait_for_enter:
     push rbp
     mov rbp, rsp
@@ -319,10 +316,10 @@ wait_for_enter:
     leave
     ret
 
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
 ; read_line: Reads line from stdin via getchar into line_buf
-; Returns: RAX = length of string, or -1 on EOF
-; ------------------------------------------------------------------------------
+; RAX = haba ng string (-1 pag EOF)
+; -----------------------------------------------------
 read_line:
     push rbp
     mov rbp, rsp
@@ -380,10 +377,10 @@ read_line:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; parse_uint: Parses ASCII unsigned int in RDI
-; Returns: RAX = value, RDX = 0 on success, 1 on error
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; PARSE_UINT - STRING TO INT
+; RAX = number, RDX = 0 pag ok / 1 pag error
+; -----------------------------------------------------
 parse_uint:
     xor rax, rax
     xor r8, r8
@@ -432,10 +429,10 @@ parse_uint:
     mov edx, 1
     ret
 
-; ------------------------------------------------------------------------------
-; parse_rate_fixed_point: Parses rate string in RDI into hundredths
+; -----------------------------------------------------
+; PARSE RATE (E.G. 12.50 -> 1250)
 ; Returns: RAX = rate hundredths, RDX = 0 on success, 1 on error
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
 parse_rate_fixed_point:
     push rbp
     mov rbp, rsp
@@ -538,9 +535,9 @@ parse_rate_fixed_point:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; register_appliance: Feature 1
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [1] REGISTER APPLIANCE
+; -----------------------------------------------------
 register_appliance:
     push rbp
     mov rbp, rsp
@@ -697,9 +694,9 @@ register_appliance:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; view_appliances: Feature 2
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [2] VIEW ALL APPLIANCES
+; -----------------------------------------------------
 view_appliances:
     push rbp
     mov rbp, rsp
@@ -757,9 +754,9 @@ view_appliances:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; update_appliance: Feature 3
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [3] UPDATE APPLIANCE BY ID
+; -----------------------------------------------------
 update_appliance:
     push rbp
     mov rbp, rsp
@@ -920,9 +917,9 @@ update_appliance:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; delete_appliance: Feature 4
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [4] DELETE APPLIANCE + USOG RECORDS
+; -----------------------------------------------------
 delete_appliance:
     push rbp
     mov rbp, rsp
@@ -1018,9 +1015,9 @@ delete_appliance:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; find_appliance_by_id: Linear search for ID in R12
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; HANAPIN APPLIANCE BY ID (R12 = TARGET ID)
+; -----------------------------------------------------
 find_appliance_by_id:
     xor eax, eax
 .search_loop:
@@ -1043,9 +1040,9 @@ find_appliance_by_id:
     xor edi, edi
     ret
 
-; ------------------------------------------------------------------------------
-; calculate_consumption: Feature 5
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [5] COMPUTE DAILY & MONTHLY KWH
+; -----------------------------------------------------
 calculate_consumption:
     push rbp
     mov rbp, rsp
@@ -1144,7 +1141,7 @@ calculate_consumption:
     mov r10, 100
     div r10
     mov rsi, rax                ; total daily whole
-    mov rdx, rdx                ; total daily frac
+    mov rdx, rdx                ; total daily decimal
 
     lea rdi, [tbl_cons_ftr]
     mov rcx, rdx
@@ -1169,9 +1166,9 @@ calculate_consumption:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; calculate_bill: Feature 6
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [6] COMPUTE MONTHLY BILL (PHP)
+; -----------------------------------------------------
 calculate_bill:
     push rbp
     mov rbp, rsp
@@ -1305,9 +1302,9 @@ calculate_bill:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; energy_ranking: Feature 7
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [7] ENERGY RANKING (HIGHEST TO LOWEST DAPAT)
+; -----------------------------------------------------
 energy_ranking:
     push rbp
     mov rbp, rsp
@@ -1482,9 +1479,9 @@ energy_ranking:
     leave
     ret
 
-; ------------------------------------------------------------------------------
-; energy_recommendations: Feature 8
-; ------------------------------------------------------------------------------
+; -----------------------------------------------------
+; [8] ENERGY SAVING TIPS / RECOMMENDATIONS
+; -----------------------------------------------------
 energy_recommendations:
     push rbp
     mov rbp, rsp
