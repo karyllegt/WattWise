@@ -1,38 +1,37 @@
 ; ==============================================================================
-; WattWise - Household Electricity Consumption Tracker (HIGH-PERFORMANCE EDITION)
-; Architecture: Windows x86-64 (Microsoft ABI)
-; Assembler: NASM (format: win64)
-; Linker: GCC (MinGW-w64) linking with standard C runtime (msvcrt / ucrt)
+; WattWise - Household Electricity Consumption Tracker (Optimized Edition)
+; Arch: Windows x86-64 (Microsoft ABI)
+; Assembler: NASM (win64)
+; Linker: GCC (MinGW-w64) -> msvcrt / ucrt
 ;
 ; ==============================================================================
-; ARCHITECTURAL CPU OPTIMIZATIONS & HARDWARE HACKS (LAB EVALUATION BONUS):
-; 1. LEA-Based Integer Multiplication:
-;    - x * 10 calculated as ((x * 5) * 2) via `lea rax, [rax + rax*4]` + `add rax, rax`
-;      Latency: 2 single-cycle ALU operations (vs. 3-4 cycle IMUL).
-;    - x * 100 calculated as ((x * 25) * 4) via two LEAs + SHL 2.
-; 2. Zero-Multiplier Array Address Generation:
-;    - Record size is 72 bytes. Instead of `imul rax, 72`, we compute:
-;      offset = (index * 9) * 8 via `lea rax, [index + index*8]` + `shl rax, 3`.
-;      Latency: 2 clock cycles (vs. 4 cycle IMUL).
-; 3. Reciprocal Invariant Integer Division & Modulo (Granlund-Montgomery Method):
-;    - Replaces slow, 40-cycle hardware DIV instructions with invariant 64-bit
-;      multipliers and bit-shifts:
-;      * fast_divmod10:  Magic constant 0xCCCCCCCCCCCCCCCD (cuts 40 cycles to ~4)
-;      * fast_divmod100: Magic constant 0x28F5C28F5C28F5C3 (cuts 40 cycles to ~4)
-; 4. Branchless Selection via CMOV (Conditional Move):
-;    - Selection sort inner loop uses `cmovg` instead of conditional branch jumps,
-;      eliminating CPU instruction pipeline flushes and branch mispredictions.
-; 5. Hardware String Acceleration:
-;    - In-memory record shifting during deletion executed via `rep movsb` with `cld`.
-; 6. Zero-Latency Register Clears:
-;    - `xor reg, reg` recognized by CPU register renaming stage with 0 execution latency.
+; NOTES ON CPU OPTIMIZATIONS / HARDWARE HACKS (para sa bonus points sa lab):
+; 1. LEA imbes na IMUL:
+;    - x * 10 = ((x * 5) * 2) gamit `lea rax, [rax + rax*4]` + `add rax, rax`
+;      (2 single-cycle ALU ops lang vs 3-4 cycles ng imul)
+;    - x * 100 = ((x * 25) * 4) gamit 2 LEAs + shl 2.
+; 2. Record Offset nang walang IMUL:
+;    - 72 bytes per record. Imbes na `imul rax, 72`, gawin nating:
+;      offset = (index * 9) * 8 gamit `lea rax, [index + index*8]` + `shl rax, 3`.
+;      2 cycles lang vs 4 cycles ng imul.
+; 3. Reciprocal Div/Mod (Granlund-Montgomery method):
+;    - Iwas sa mabagal na ~40-cycle hardware DIV; magic constants + bit-shift na lang:
+;      * fast_divmod10:  0xCCCCCCCCCCCCCCCD (~4 cycles na lang)
+;      * fast_divmod100: 0x28F5C28F5C28F5C3 (~4 cycles na lang)
+; 4. Branchless Selection gamit CMOV:
+;    - Sa inner loop ng selection sort, `cmovg` na lang imbes na jump
+;      para iwas branch misprediction / pipeline flush.
+; 5. REP MOVSB sa record shift:
+;    - Pag nag-delete, `rep movsb` + `cld` para mabilis yung memory copy.
+; 6. Zero-latency clear:
+;    - `xor reg, reg` imbes na `mov reg, 0` (0 latency sa register renaming).
 ; ==============================================================================
 
 default rel
 bits 64
 
 ; ------------------------------------------------------------------------------
-; External C runtime functions
+; C runtime functions na gagamitin
 ; ------------------------------------------------------------------------------
 extern printf
 extern getchar
@@ -43,23 +42,23 @@ extern exit
 ; ------------------------------------------------------------------------------
 ; Constants
 ; ------------------------------------------------------------------------------
-RECORD_SIZE     equ 72          ; Size of each appliance record in bytes
-MAX_RECORDS     equ 20          ; Maximum number of records supported
-NAME_LEN        equ 32          ; Max characters for appliance name (inc. null)
+RECORD_SIZE     equ 72          ; 72 bytes per appliance record
+MAX_RECORDS     equ 20          ; max 20 appliances lang muna
+NAME_LEN        equ 32          ; max chars ng name (kasama na null)
 
-; Offsets within each appliance record
+; Offsets sa bawat record
 OFFSET_ID       equ 0           ; uint64 (8 bytes)
 OFFSET_NAME     equ 8           ; char[32] (32 bytes)
 OFFSET_WATT     equ 40          ; uint64 (8 bytes)
 OFFSET_HOURS    equ 48          ; uint64 (8 bytes)
-OFFSET_PAD      equ 56          ; 16 bytes reserved
+OFFSET_PAD      equ 56          ; 16 bytes padding / reserved
 
 section .data
-    ; State variables
+    ; State vars
     appliance_count dq 0
     next_id         dq 1
 
-    ; Common Strings & UI Headers
+    ; Common strings & UI headers
     banner_line     db "==================================================================", 10, 0
     banner_sub      db "------------------------------------------------------------------", 10, 0
     title_banner    db 10, \
@@ -86,7 +85,7 @@ section .data
     str_full_db     db 10, "[!] Error: Database capacity reached (maximum 20 appliances).", 10, 0
     str_goodbye     db 10, "Thank you for using WattWise (Optimized Edition)! Goodbye.", 10, 0
 
-    ; Register Appliance Strings
+    ; Register strings
     hdr_register    db 10, ">>> [1] REGISTER NEW APPLIANCE <<<", 10, 0
     prompt_name     db "Enter appliance name: ", 0
     prompt_watt     db "Enter rated wattage (Watts, 1 - 100000): ", 0
@@ -97,7 +96,7 @@ section .data
     err_hour_range  db "[!] Error: Daily operating hours must be between 1 and 24 hours.", 10, 0
     msg_reg_success db 10, "[+] Appliance '%s' successfully registered with ID #%lld!", 10, 0
 
-    ; View Appliances Strings
+    ; View strings
     hdr_view        db 10, ">>> [2] REGISTERED APPLIANCES <<<", 10, 0
     tbl_view_hdr    db "+------+------------------------+--------------+-----------------+", 10, \
                        "| ID   | Appliance Name         | Wattage (W)  | Daily Hours (h) |", 10, \
@@ -106,7 +105,7 @@ section .data
     tbl_view_ftr    db "+------+------------------------+--------------+-----------------+", 10, \
                        "Total Appliances: %lld", 10, 0
 
-    ; Update Appliance Strings
+    ; Update strings
     hdr_update      db 10, ">>> [3] UPDATE APPLIANCE <<<", 10, 0
     prompt_upd_id   db "Enter Appliance ID to update: ", 0
     err_id_notfound db "[!] Error: Appliance with ID #%lld does not exist.", 10, 0
@@ -117,12 +116,12 @@ section .data
                            "Enter updated values:", 10, 0
     msg_upd_success db 10, "[+] Appliance #%lld successfully updated!", 10, 0
 
-    ; Delete Appliance Strings
+    ; Delete strings
     hdr_delete      db 10, ">>> [4] DELETE APPLIANCE <<<", 10, 0
     prompt_del_id   db "Enter Appliance ID to delete: ", 0
     msg_del_success db 10, "[+] Appliance #%lld ('%s') successfully deleted.", 10, 0
 
-    ; Electricity Consumption Strings
+    ; Consumption strings
     hdr_consumption db 10, ">>> [5] ELECTRICITY CONSUMPTION ANALYSIS <<<", 10, \
                            "Formula: Daily kWh = (Watts * Hours) / 1000", 10, \
                            "         Monthly kWh = Daily kWh * 30 days", 10, 0
@@ -134,7 +133,7 @@ section .data
                        "| TOTAL HOUSEHOLD CONSUMPTION   | %8lld.%02lld kWh | %10lld.%02lld kWh |", 10, \
                        "+-------------------------------+-----------------+-------------------+", 10, 0
 
-    ; Electricity Bill Strings
+    ; Bill estimation strings
     hdr_bill        db 10, ">>> [6] ELECTRICITY BILL ESTIMATION <<<", 10, \
                            "Calculates estimated monthly cost based on electricity rate.", 10, 0
     prompt_rate     db "Enter electricity tariff rate per kWh (PHP, e.g. 12.00): ", 0
@@ -148,7 +147,7 @@ section .data
                        "| TOTAL ESTIMATED MONTHLY BILL                       | PHP %11lld.%02lld |", 10, \
                        "+---------------------------------------------------+--------------------+", 10, 0
 
-    ; Energy Ranking Strings
+    ; Ranking strings
     hdr_ranking     db 10, ">>> [7] ENERGY CONSUMPTION RANKING <<<", 10, \
                            "Appliances sorted from highest to lowest energy consumption.", 10, 0
     tbl_rank_hdr    db "+------+------+------------------------+-------------------+----------------+", 10, \
@@ -158,7 +157,7 @@ section .data
     tbl_rank_ftr    db "+------+------+------------------------+-------------------+----------------+", 10, 0
     msg_top_consumer_str db 10, "[*] HIGHEST CONSUMER: '%s' (ID #%lld) uses %lld.%02lld kWh/month (%lld.%02lld%% of household total)", 10, 0
 
-    ; Recommendations Strings
+    ; Recommendations strings
     hdr_recommend   db 10, ">>> [8] ENERGY-SAVING RECOMMENDATIONS <<<", 10, \
                            "Personalized energy efficiency assessment for registered devices.", 10, 0
     rec_app_hdr     db 10, "--- Device #%lld: %s (%lld W, %lld hrs/day, %lld.%02lld kWh/mo) ---", 10, 0
@@ -186,16 +185,16 @@ section .data
                            "======================================================================", 10, 0
 
 section .bss
-    ; Appliance storage: up to 20 records of 72 bytes each = 1440 bytes
+    ; Array storage: 20 records x 72 bytes = 1440 bytes
     appliance_table resb (MAX_RECORDS * RECORD_SIZE)
 
-    ; Line input buffers
+    ; Input buffers
     line_buf        resb 128
     temp_name       resb NAME_LEN
 
-    ; Ranking arrays
-    rank_indices    resq MAX_RECORDS    ; Record index (0..count-1)
-    rank_kwh        resq MAX_RECORDS    ; Monthly kWh in hundredths
+    ; Temp arrays pang-ranking
+    rank_indices    resq MAX_RECORDS    ; record index (0..count-1)
+    rank_kwh        resq MAX_RECORDS    ; monthly kWh na naka-hundredths (iwas float)
 
 ; ==============================================================================
 ; CODE SECTION
@@ -204,59 +203,57 @@ section .text
 global main
 
 ; ==============================================================================
-; HARDWARE HACK: FAST RECIPROCAL DIVISION & MODULO BY 10 (0 DIV CYCLES)
+; HACK: FAST DIV/MOD BY 10 (walang slow DIV instruction)
 ; ==============================================================================
-; Replaces slow 40-cycle hardware DIV with Granlund-Montgomery multiplier.
-; Input:  RAX = N (unsigned 64-bit)
-; Output: RAX = quotient (N / 10)
-;         RDX = remainder (N % 10)
-; Preserves ALL registers except RAX and RDX!
+; Granlund-Montgomery magic multiplier imbes na 40-cycle hardware div.
+; Input:  RAX = N (uint64)
+; Output: RAX = quotient (N / 10), RDX = remainder (N % 10)
+; Safe lahat ng regs except RAX & RDX.
 fast_divmod10:
     push rbx
     push rcx
-    mov rbx, rax                ; save original N
+    mov rbx, rax                ; keep original N sa rbx
     mov rcx, 0xCCCCCCCCCCCCCCCD
     mul rcx                     ; RDX = (N * 0xCCCCCCCCCCCCCCCD) >> 64
-    shr rdx, 3                  ; RDX = quotient (q)
-    ; remainder = N - q * 10 = N - ((q * 5) * 2) via LEA + ADD
+    shr rdx, 3                  ; RDX = q
+    ; rem = N - q*10 = N - ((q*5)*2) gamit LEA + ADD
     lea rax, [rdx + rdx * 4]
     add rax, rax
-    sub rbx, rax                ; rbx = remainder
-    mov rax, rdx                ; RAX = quotient
-    mov rdx, rbx                ; RDX = remainder
+    sub rbx, rax                ; rbx = rem
+    mov rax, rdx                ; RAX = q
+    mov rdx, rbx                ; RDX = rem
     pop rcx
     pop rbx
     ret
 
 ; ==============================================================================
-; HARDWARE HACK: FAST RECIPROCAL DIVISION & MODULO BY 100 (0 DIV CYCLES)
+; HACK: FAST DIV/MOD BY 100 (walang slow DIV instruction)
 ; ==============================================================================
-; Replaces slow 40-cycle hardware DIV with 0x28F5C28F5C28F5C3 multiplier.
-; Input:  RAX = N (unsigned 64-bit)
-; Output: RAX = quotient (N / 100)
-;         RDX = remainder (N % 100)
-; Preserves ALL registers except RAX and RDX!
+; Magic multiplier 0x28F5C28F5C28F5C3 imbes na 40-cycle hardware div.
+; Input:  RAX = N (uint64)
+; Output: RAX = quotient (N / 100), RDX = remainder (N % 100)
+; Safe lahat ng regs except RAX & RDX.
 fast_divmod100:
     push rbx
     push rcx
-    mov rbx, rax                ; save original N
+    mov rbx, rax                ; keep original N sa rbx
     shr rax, 2                  ; RAX = N >> 2
     mov rcx, 0x28F5C28F5C28F5C3
-    mul rcx                     ; RDX = ((N >> 2) * 0x28F5C28F5C28F5C3) >> 64
-    shr rdx, 2                  ; RDX = quotient (q)
-    ; remainder = N - q * 100 = N - (((q * 5) * 5) * 4) via two LEAs and one SHL
+    mul rcx                     ; RDX = ((N >> 2) * magic) >> 64
+    shr rdx, 2                  ; RDX = q
+    ; rem = N - q*100 = N - (((q*5)*5)*4) gamit 2 LEAs + SHL
     lea rax, [rdx + rdx * 4]    ; q * 5
     lea rax, [rax + rax * 4]    ; q * 25
     shl rax, 2                  ; q * 100
-    sub rbx, rax                ; rbx = remainder
-    mov rax, rdx                ; RAX = quotient
-    mov rdx, rbx                ; RDX = remainder
+    sub rbx, rax                ; rbx = rem
+    mov rax, rdx                ; RAX = q
+    mov rdx, rbx                ; RDX = rem
     pop rcx
     pop rbx
     ret
 
 ; ------------------------------------------------------------------------------
-; flush_stdout: Flushes pending output stream buffer
+; flush_stdout: flush buffer para lumabas agad yung print bago mag-input
 ; ------------------------------------------------------------------------------
 flush_stdout:
     sub rsp, 40
@@ -266,26 +263,26 @@ flush_stdout:
     ret
 
 ; ------------------------------------------------------------------------------
-; main: Program entry point
+; main: entry point
 ; ------------------------------------------------------------------------------
 main:
     push rbp
     mov rbp, rsp
-    sub rsp, 48                 ; Shadow space (32) + alignment & locals (16)
+    sub rsp, 48                 ; 32 shadow space + 16 align/locals
 
 .main_loop:
     call display_menu
-    call read_line              ; Read user input into line_buf
+    call read_line              ; basa ng input papuntang line_buf
     cmp rax, -1
-    je .opt9                    ; On EOF, cleanly terminate
+    je .opt9                    ; pag EOF, exit na lang nang maayos
 
-    ; Parse option (first char)
+    ; check unang char ng piniling option
     lea rsi, [line_buf]
     movzx eax, byte [rsi]
     test al, al
     jz .invalid_option
 
-    ; Check if multiple chars entered before newline
+    ; check kung lagpas 1 char yung tinype bago mag-Enter
     cmp byte [rsi + 1], 0
     jne .invalid_option
 
@@ -365,7 +362,7 @@ main:
     ret
 
 ; ------------------------------------------------------------------------------
-; display_menu: Prints banner and menu choices
+; display_menu: print lang yung title banner + menu
 ; ------------------------------------------------------------------------------
 display_menu:
     sub rsp, 40
@@ -378,7 +375,7 @@ display_menu:
     ret
 
 ; ------------------------------------------------------------------------------
-; wait_for_enter: Prompts user and waits for [Enter] key
+; wait_for_enter: pause muna bago bumalik sa menu
 ; ------------------------------------------------------------------------------
 wait_for_enter:
     sub rsp, 40
@@ -390,9 +387,9 @@ wait_for_enter:
     ret
 
 ; ------------------------------------------------------------------------------
-; read_line: Reads a line from stdin via getchar into line_buf
-; Handles \r\n, \n, trims leading & trailing whitespace.
-; Returns: RAX = length of trimmed string, or -1 on immediate EOF
+; read_line: basa ng 1 line from stdin via getchar -> line_buf
+; handle na rin \r\n, \n, tapos trim trailing whitespace.
+; returns RAX = trimmed len, or -1 pag EOF agad
 ; ------------------------------------------------------------------------------
 read_line:
     push rbx
@@ -412,22 +409,22 @@ read_line:
     cmp eax, 13                 ; '\r'
     je .rl_loop
 
-    cmp ebx, 126                ; buffer limit check
-    jge .rl_loop                ; discard overflow chars until newline
+    cmp ebx, 126                ; check buffer limit
+    jge .rl_loop                ; tapon na sobra hanggang newline
     mov byte [rdi + rbx], al
     inc ebx
     jmp .rl_loop
 
 .rl_eof:
     test ebx, ebx
-    jnz .rl_done                ; If some characters read, finish string
-    mov rax, -1                 ; Signal EOF
+    jnz .rl_done                ; pag may nabasa pa, tapusin muna string
+    mov rax, -1                 ; signal EOF
     jmp .rl_ret
 
 .rl_done:
     mov byte [rdi + rbx], 0     ; null terminate
 
-    ; Trim trailing spaces
+    ; trim spaces sa dulo
 .trim_trailing:
     test ebx, ebx
     jz .done_trim
@@ -437,7 +434,7 @@ read_line:
     je .cut_char
     cmp dl, 9                   ; tab
     je .cut_char
-    inc ebx                     ; restore count
+    inc ebx                     ; balik sa tamang count
     jmp .done_trim
 .cut_char:
     mov byte [rdi + rbx], 0
@@ -454,17 +451,16 @@ read_line:
     ret
 
 ; ------------------------------------------------------------------------------
-; parse_uint: Parses ASCII unsigned integer from string buffer in RCX
-; HACK: Uses LEA+ADD for x*10 multiplication (bypasses slow IMUL)
-; Returns: RAX = value
-;          RDX = 0 on success, 1 on error (empty or non-digit)
+; parse_uint: convert ASCII uint galing buffer sa RCX
+; HACK: LEA+ADD gamit para x*10 (iwas imul)
+; returns RAX = value, RDX = 0 pag ok, 1 pag invalid/empty
 ; ------------------------------------------------------------------------------
 parse_uint:
     xor rax, rax                ; accumulator
     xor r8, r8                  ; digit count
-    mov r9, rcx                 ; current pointer
+    mov r9, rcx                 ; current ptr
 
-    ; skip leading spaces
+    ; skip spaces sa unahan
 .skip_sp:
     movzx edx, byte [r9]
     cmp dl, ' '
@@ -491,7 +487,7 @@ parse_uint:
     ja .fail
 
     sub dl, '0'
-    ; CPU HACK: rax = rax * 10 via (rax * 5) * 2 (2 cycles instead of 4-cycle IMUL)
+    ; HACK: rax = rax * 10 via (rax * 5) * 2 (2 cycles lang vs imul)
     lea rax, [rax + rax * 4]
     add rax, rax
     movzx rdx, dl
@@ -503,7 +499,7 @@ parse_uint:
 .success:
     test r8, r8
     jz .fail
-    xor edx, edx                ; RDX = 0 (success)
+    xor edx, edx                ; RDX = 0 (ok)
     ret
 
 .fail:
@@ -511,11 +507,10 @@ parse_uint:
     ret
 
 ; ------------------------------------------------------------------------------
-; parse_rate_fixed_point: Parses electricity rate string into hundredths
+; parse_rate_fixed_point: parse rate string into hundredths (iwas float)
 ; e.g. "12" -> 1200, "12.5" -> 1250, "12.05" -> 1205, "11.75" -> 1175
-; HACK: Uses LEA and bit-shifts for x10 and x100 multiplication (0 IMUL)
-; Returns: RAX = value in hundredths (e.g. 1200)
-;          RDX = 0 on success, 1 on error (rate <= 0 or invalid format)
+; HACK: LEA + bit-shift para x10 at x100 (0 IMUL)
+; returns RAX = hundredths, RDX = 0 pag ok, 1 pag invalid / <= 0
 ; ------------------------------------------------------------------------------
 parse_rate_fixed_point:
     push rbx
@@ -525,12 +520,12 @@ parse_rate_fixed_point:
 
     mov rsi, rcx
     xor eax, eax                ; whole part
-    xor ebx, ebx                ; fractional part (in hundredths)
-    xor r8d, r8d                ; saw_dot flag
-    xor r9d, r9d                ; frac_digits_count
-    xor r10d, r10d              ; whole_digits_count
+    xor ebx, ebx                ; decimal part (hundredths)
+    xor r8d, r8d                ; flag kung may '.' na
+    xor r9d, r9d                ; frac digits count
+    xor r10d, r10d              ; whole digits count
 
-    ; skip leading spaces
+    ; skip spaces sa unahan
 .p_skip:
     movzx edx, byte [rsi]
     cmp dl, ' '
@@ -559,7 +554,7 @@ parse_rate_fixed_point:
     test r8d, r8d
     jnz .p_frac_digit
 
-    ; whole part digit: CPU HACK: rax = rax * 10
+    ; whole digit: HACK rax = rax * 10
     lea rax, [rax + rax * 4]
     add rax, rax
     movzx rdx, dl
@@ -570,7 +565,7 @@ parse_rate_fixed_point:
 
 .p_handle_dot:
     test r8d, r8d
-    jnz .p_err                  ; duplicate dot
+    jnz .p_err                  ; bawal 2 dots
     mov r8d, 1                  ; saw_dot = 1
     inc rsi
     jmp .p_parse_loop
@@ -579,7 +574,7 @@ parse_rate_fixed_point:
     cmp r9d, 0
     jne .p_second_frac
 
-    ; first fractional digit (tenths -> x10): CPU HACK: edx = edx * 10
+    ; 1st decimal digit (tenths -> x10): HACK edx = edx * 10
     movzx edx, dl
     lea edx, [rdx + rdx * 4]
     add edx, edx
@@ -591,7 +586,7 @@ parse_rate_fixed_point:
 .p_second_frac:
     cmp r9d, 1
     jne .p_ignore_more_frac
-    ; second fractional digit (hundredths -> +x)
+    ; 2nd decimal digit (hundredths -> +x)
     movzx edx, dl
     add ebx, edx
     inc r9d
@@ -599,26 +594,26 @@ parse_rate_fixed_point:
     jmp .p_parse_loop
 
 .p_ignore_more_frac:
-    inc rsi                     ; ignore 3rd+ decimal digits
+    inc rsi                     ; ignore na 3rd+ decimal digits
     jmp .p_parse_loop
 
 .p_finish:
-    ; Check if any digit was entered
+    ; make sure may kahit 1 digit
     mov edx, r10d
     add edx, r9d
     jz .p_err
 
-    ; CPU HACK: Scale whole part by 100: ((rax * 5) * 5) * 4 via 2 LEAs + SHL
-    lea rax, [rax + rax * 4]    ; rax = rax * 5
-    lea rax, [rax + rax * 4]    ; rax = rax * 25
-    shl rax, 2                  ; rax = rax * 100
+    ; HACK: whole * 100 = ((rax * 5) * 5) * 4 gamit 2 LEAs + SHL
+    lea rax, [rax + rax * 4]    ; * 5
+    lea rax, [rax + rax * 4]    ; * 25
+    shl rax, 2                  ; * 100
     movsxd rbx, ebx
     add rax, rbx
 
     test rax, rax
-    jle .p_err                  ; must be > 0
+    jle .p_err                  ; bawal <= 0
 
-    xor edx, edx                ; success
+    xor edx, edx                ; ok
     jmp .p_exit
 
 .p_err:
@@ -632,8 +627,8 @@ parse_rate_fixed_point:
     ret
 
 ; ------------------------------------------------------------------------------
-; register_appliance: Feature 1 - Prompts, validates, and stores a new appliance
-; HACK: Uses LEA+SHL to calculate record offset (72 bytes) with 0 IMUL
+; register_appliance: [1] add bagong appliance + validate inputs
+; HACK: LEA+SHL sa 72-byte record offset (walang imul)
 ; ------------------------------------------------------------------------------
 register_appliance:
     push rbp
@@ -646,7 +641,7 @@ register_appliance:
     lea rcx, [hdr_register]
     call printf
 
-    ; 1. Check capacity
+    ; 1. check kung puno na yung table
     mov rax, [appliance_count]
     cmp rax, MAX_RECORDS
     jl .has_space
@@ -655,7 +650,7 @@ register_appliance:
     jmp .reg_ret
 
 .has_space:
-    ; 2. Prompt Name
+    ; 2. ask appliance name
 .prompt_name_loop:
     lea rcx, [prompt_name]
     call printf
@@ -670,7 +665,7 @@ register_appliance:
     jmp .prompt_name_loop
 
 .name_ok:
-    ; Copy up to 31 chars into temp_name
+    ; copy max 31 chars sa temp_name
     lea rsi, [line_buf]
     lea rdi, [temp_name]
     mov ecx, NAME_LEN - 1
@@ -684,7 +679,7 @@ register_appliance:
     xor al, al
     stosb
 
-    ; 3. Prompt Wattage
+    ; 3. ask wattage
 .prompt_watt_loop:
     lea rcx, [prompt_watt]
     call printf
@@ -701,7 +696,7 @@ register_appliance:
     jl .err_watt_val
     cmp rax, 100000
     jg .err_watt_val
-    mov r12, rax                ; r12 = validated wattage
+    mov r12, rax                ; r12 = valid wattage
     jmp .prompt_hours_loop
 
 .err_watt_nan:
@@ -714,7 +709,7 @@ register_appliance:
     call printf
     jmp .prompt_watt_loop
 
-    ; 4. Prompt Hours
+    ; 4. ask daily hours
 .prompt_hours_loop:
     lea rcx, [prompt_hours]
     call printf
@@ -731,7 +726,7 @@ register_appliance:
     jl .err_hour_val
     cmp rax, 24
     jg .err_hour_val
-    mov r13, rax                ; r13 = validated hours
+    mov r13, rax                ; r13 = valid hours
     jmp .store_record
 
 .err_hour_nan:
@@ -744,21 +739,21 @@ register_appliance:
     call printf
     jmp .prompt_hours_loop
 
-    ; 5. Store into appliance_table
+    ; 5. save na sa appliance_table
 .store_record:
-    ; CPU HACK: r14 = appliance_count * 72 = (count * 9) * 8 via LEA + SHL (2 cycles)
+    ; HACK: r14 = count * 72 = (count * 9) * 8 gamit LEA + SHL (2 cycles)
     mov rax, [appliance_count]
     lea r14, [rax + rax * 8]
     shl r14, 3
     lea rdi, [appliance_table]
     add rdi, r14
 
-    ; Store ID
+    ; save ID
     mov rax, [next_id]
     mov [rdi + OFFSET_ID], rax
     inc qword [next_id]
 
-    ; Store Name (32 bytes)
+    ; save name (32 bytes)
     lea rsi, [temp_name]
     lea rdx, [rdi + OFFSET_NAME]
     mov ecx, NAME_LEN
@@ -770,17 +765,17 @@ register_appliance:
     dec ecx
     jnz .copy_rec_name
 
-    ; Store Wattage & Hours
+    ; save wattage & hours
     mov [rdi + OFFSET_WATT], r12
     mov [rdi + OFFSET_HOURS], r13
 
-    ; Clear padding
+    ; zero out padding para malinis
     mov qword [rdi + OFFSET_PAD], 0
     mov qword [rdi + OFFSET_PAD + 8], 0
 
     inc qword [appliance_count]
 
-    ; Print success confirmation
+    ; print success msg
     lea rcx, [msg_reg_success]
     lea rdx, [rdi + OFFSET_NAME]
     mov r8, [rdi + OFFSET_ID]
@@ -796,8 +791,8 @@ register_appliance:
     ret
 
 ; ------------------------------------------------------------------------------
-; view_appliances: Feature 2 - Lists all registered appliances in a table
-; HACK: Uses LEA+SHL for 72-byte record indexing
+; view_appliances: [2] list lahat ng registered appliances sa table
+; HACK: LEA+SHL sa 72-byte indexing
 ; ------------------------------------------------------------------------------
 view_appliances:
     push rbp
@@ -826,7 +821,7 @@ view_appliances:
     cmp rbx, [appliance_count]
     jge .done_rows
 
-    ; CPU HACK: rax = rbx * 72 via (rbx * 9) * 8
+    ; HACK: rax = rbx * 72 via (rbx * 9) * 8
     lea rax, [rbx + rbx * 8]
     shl rax, 3
     lea rsi, [appliance_table]
@@ -837,7 +832,7 @@ view_appliances:
     lea r8, [rsi + OFFSET_NAME]
     mov r9, [rsi + OFFSET_WATT]
     mov rax, [rsi + OFFSET_HOURS]
-    mov [rsp + 32], rax         ; 5th parameter on stack
+    mov [rsp + 32], rax         ; 5th arg sa stack (Win64 ABI)
     call printf
 
     inc rbx
@@ -857,7 +852,7 @@ view_appliances:
     ret
 
 ; ------------------------------------------------------------------------------
-; update_appliance: Feature 3 - Modifies existing record attributes
+; update_appliance: [3] edit details ng existing appliance
 ; ------------------------------------------------------------------------------
 update_appliance:
     push rbp
@@ -890,15 +885,15 @@ update_appliance:
     test rdx, rdx
     jnz .upd_not_found
 
-    ; Search for ID in appliance_table
-    mov r12, rax                ; Target ID
-    call find_appliance_by_id   ; Returns RDI = record pointer, RAX = index, or RDI = 0
+    ; hanapin ID sa appliance_table
+    mov r12, rax                ; target ID
+    call find_appliance_by_id   ; RDI = record ptr, RAX = index (or RDI=0 pag wala)
     test rdi, rdi
     jz .upd_not_found
 
-    mov r14, rdi                ; r14 = record pointer
+    mov r14, rdi                ; r14 = record ptr
 
-    ; Display current values
+    ; pakita muna current details
     lea rcx, [info_curr_vals]
     mov rdx, [r14 + OFFSET_ID]
     lea r8, [r14 + OFFSET_NAME]
@@ -907,7 +902,7 @@ update_appliance:
     mov [rsp + 32], rax
     call printf
 
-    ; Prompt new Name
+    ; ask bagong name
 .prompt_new_name:
     lea rcx, [prompt_name]
     call printf
@@ -922,7 +917,7 @@ update_appliance:
     jmp .prompt_new_name
 
 .new_name_ok:
-    ; Copy new name into record
+    ; copy new name sa record
     lea rsi, [line_buf]
     lea rdi, [r14 + OFFSET_NAME]
     mov ecx, NAME_LEN - 1
@@ -936,7 +931,7 @@ update_appliance:
     xor al, al
     stosb
 
-    ; Prompt new Wattage
+    ; ask bagong wattage
 .prompt_new_watt:
     lea rcx, [prompt_watt]
     call printf
@@ -966,7 +961,7 @@ update_appliance:
     call printf
     jmp .prompt_new_watt
 
-    ; Prompt new Hours
+    ; ask bagong hours
 .prompt_new_hours:
     lea rcx, [prompt_hours]
     call printf
@@ -1018,8 +1013,8 @@ update_appliance:
     ret
 
 ; ------------------------------------------------------------------------------
-; delete_appliance: Feature 4 - Removes appliance and shifts following records
-; HACK: Uses LEA+SHL for 72-byte address calculations + REP MOVSB string moves
+; delete_appliance: [4] delete record tapos shift pakaliwa yung natira
+; HACK: LEA+SHL sa 72-byte offset + REP MOVSB block copy
 ; ------------------------------------------------------------------------------
 delete_appliance:
     push rbp
@@ -1029,7 +1024,7 @@ delete_appliance:
     push r13
     push rsi
     push rdi
-    sub rsp, 40                 ; 6 pushes (48) + 40 = 88 -> 8 - 88 = -80 (aligned)
+    sub rsp, 40                 ; 6 pushes (48) + 40 = 88 -> 8 - 88 = -80 (16-byte aligned)
 
     lea rcx, [hdr_delete]
     call printf
@@ -1053,17 +1048,17 @@ delete_appliance:
     test rdx, rdx
     jnz .del_not_found
 
-    mov r12, rax                ; Target ID
-    call find_appliance_by_id   ; Returns RDI = record pointer, RAX = index (0..count-1)
+    mov r12, rax                ; target ID
+    call find_appliance_by_id   ; RDI = record ptr, RAX = index (0..count-1)
     test rdi, rdi
     jz .del_not_found
 
-    ; Save name and ID for success message
+    ; save muna name & ID para sa confirmation msg mamaya
     lea rcx, [rdi + OFFSET_NAME]
     lea rdx, [temp_name]
-    mov r13, rax                ; r13 = index of deleted record
+    mov r13, rax                ; r13 = index ng ide-delete
 
-    ; Copy name to temp_name
+    ; copy name to temp_name
     mov ebx, NAME_LEN
 .save_name_loop:
     mov al, [rcx]
@@ -1073,26 +1068,26 @@ delete_appliance:
     dec ebx
     jnz .save_name_loop
 
-    ; Shift subsequent records: from index (r13 + 1) to appliance_count - 1
-    mov rbx, r13                ; rbx = current destination index
+    ; shift pakaliwa yung mga kasunod: from (r13 + 1) hanggang dulo
+    mov rbx, r13                ; rbx = dest index
 .shift_loop:
     mov rax, rbx
-    inc rax                     ; rax = source index
+    inc rax                     ; rax = src index
     cmp rax, [appliance_count]
     jge .done_shifting
 
-    ; CPU HACK: rdi = rbx * 72 via (rbx * 9) * 8
+    ; HACK: rdi = rbx * 72 via (rbx * 9) * 8
     lea rdi, [rbx + rbx * 8]
     shl rdi, 3
     lea rdx, [appliance_table]
-    add rdi, rdx                ; dest pointer
+    add rdi, rdx                ; dest ptr
 
-    ; CPU HACK: rsi = rax * 72 via (rax * 9) * 8
+    ; HACK: rsi = rax * 72 via (rax * 9) * 8
     lea rsi, [rax + rax * 8]
     shl rsi, 3
-    add rsi, rdx                ; src pointer
+    add rsi, rdx                ; src ptr
 
-    ; Hardware block transfer: Copy 72 bytes via REP MOVSB
+    ; copy 72 bytes gamit REP MOVSB
     cld
     mov ecx, RECORD_SIZE
     rep movsb
@@ -1126,9 +1121,9 @@ delete_appliance:
     ret
 
 ; ------------------------------------------------------------------------------
-; find_appliance_by_id: Linear search for appliance with ID in R12
-; HACK: Uses LEA+SHL for 72-byte address offset
-; Returns: RDI = pointer to record, RAX = index, or RDI = 0 if not found
+; find_appliance_by_id: linear search ng ID sa R12
+; HACK: LEA+SHL sa 72-byte offset
+; returns RDI = record ptr, RAX = index, or RDI = 0 pag wala
 ; ------------------------------------------------------------------------------
 find_appliance_by_id:
     xor eax, eax                ; index = 0
@@ -1136,7 +1131,7 @@ find_appliance_by_id:
     cmp rax, [appliance_count]
     jge .not_found
 
-    ; CPU HACK: rdi = rax * 72 via (rax * 9) * 8
+    ; HACK: rdi = rax * 72 via (rax * 9) * 8
     lea rdi, [rax + rax * 8]
     shl rdi, 3
     lea rdx, [appliance_table]
@@ -1155,11 +1150,11 @@ find_appliance_by_id:
     ret
 
 ; ------------------------------------------------------------------------------
-; calculate_consumption: Feature 5 - Computes and displays daily & monthly kWh
-; HACK: Uses fast_divmod10 and fast_divmod100 (0 hardware DIV cycles)
+; calculate_consumption: [5] compute daily & monthly kWh (hundredths para no float)
+; HACK: fast_divmod10 & fast_divmod100 (0 DIV cycles)
 ; Formula:
 ;   Daily kWh (hundredths)   = (W * H) / 10
-;   Monthly kWh (hundredths) = Daily * 30
+;   Monthly kWh (hundredths) = Daily * 30 days
 ; ------------------------------------------------------------------------------
 calculate_consumption:
     push rbp
@@ -1193,33 +1188,33 @@ calculate_consumption:
     cmp rbx, [appliance_count]
     jge .cons_done
 
-    ; CPU HACK: rax = rbx * 72
+    ; HACK: rax = rbx * 72
     lea rax, [rbx + rbx * 8]
     shl rax, 3
     lea rsi, [appliance_table]
     add rsi, rax
 
-    ; CPU HACK: Daily kWh hundredths = (W * H) / 10 using fast_divmod10 (0 DIV cycles)
+    ; HACK: Daily hundredths = (W * H) / 10 via fast_divmod10
     mov rax, [rsi + OFFSET_WATT]
     imul rax, [rsi + OFFSET_HOURS]
     call fast_divmod10
     mov r12, rax                ; r12 = daily kWh hundredths
     add r14, r12
 
-    ; CPU HACK: Monthly kWh hundredths = daily * 30 via ((daily * 3) * 5) * 2 (0 IMUL)
-    lea rax, [r12 + r12 * 2]    ; rax = daily * 3
-    lea rax, [rax + rax * 4]    ; rax = (daily * 3) * 5 = daily * 15
-    add rax, rax                ; rax = daily * 30
+    ; HACK: Monthly hundredths = daily * 30 via ((daily * 3) * 5) * 2 (0 IMUL)
+    lea rax, [r12 + r12 * 2]    ; * 3
+    lea rax, [rax + rax * 4]    ; * 15
+    add rax, rax                ; * 30
     mov r13, rax                ; r13 = monthly kWh hundredths
     add r15, r13
 
-    ; CPU HACK: Format monthly: whole = r13 / 100, frac = r13 % 100 via fast_divmod100
+    ; HACK: split monthly via fast_divmod100
     mov rax, r13
     call fast_divmod100
     mov [rsp + 40], rax         ; 6th arg: monthly whole
     mov [rsp + 48], rdx         ; 7th arg: monthly frac
 
-    ; CPU HACK: Format daily: whole = r12 / 100, frac = r12 % 100 via fast_divmod100
+    ; HACK: split daily via fast_divmod100
     mov rax, r12
     call fast_divmod100
     mov r9, rax                 ; 4th arg: daily whole
@@ -1234,13 +1229,13 @@ calculate_consumption:
     jmp .cons_loop
 
 .cons_done:
-    ; CPU HACK: Format total monthly via fast_divmod100
+    ; HACK: split total monthly via fast_divmod100
     mov rax, r15
     call fast_divmod100
     mov [rsp + 40], rax         ; save total monthly whole
     mov [rsp + 32], rdx         ; 5th arg: total monthly frac
 
-    ; CPU HACK: Format total daily via fast_divmod100
+    ; HACK: split total daily via fast_divmod100
     mov rax, r14
     call fast_divmod100
     mov r12, rax                ; total daily whole
@@ -1264,8 +1259,8 @@ calculate_consumption:
     ret
 
 ; ------------------------------------------------------------------------------
-; calculate_bill: Feature 6 - Computes estimated monthly bill in PHP
-; HACK: Uses fast_divmod10 and fast_divmod100 (0 hardware DIV cycles)
+; calculate_bill: [6] estimate monthly bill in PHP
+; HACK: fast_divmod10 & fast_divmod100 (0 DIV cycles)
 ; Cost (hundredths) = (Monthly kWh hundredths * Rate hundredths) / 100
 ; ------------------------------------------------------------------------------
 calculate_bill:
@@ -1301,7 +1296,7 @@ calculate_bill:
     test rdx, rdx
     jnz .err_rate
 
-    mov r12, rax                ; r12 = rate in hundredths (e.g. 12.00 -> 1200)
+    mov r12, rax                ; r12 = rate in hundredths (hal. 12.00 -> 1200)
     jmp .render_bill
 
 .err_rate:
@@ -1310,7 +1305,7 @@ calculate_bill:
     jmp .prompt_rate_loop
 
 .render_bill:
-    ; CPU HACK: Print header with rate formatted via fast_divmod100
+    ; HACK: split rate via fast_divmod100 + print header
     mov rax, r12
     call fast_divmod100
     mov r8, rdx                 ; 3rd arg: rate frac
@@ -1319,41 +1314,41 @@ calculate_bill:
     call printf
 
     xor ebx, ebx                ; index
-    xor r14, r14                ; grand total cost in hundredths (PHP)
+    xor r14, r14                ; grand total cost in centavos
 
 .bill_loop:
     cmp rbx, [appliance_count]
     jge .bill_done
 
-    ; CPU HACK: rax = rbx * 72
+    ; HACK: rax = rbx * 72
     lea rax, [rbx + rbx * 8]
     shl rax, 3
     lea rsi, [appliance_table]
     add rsi, rax
 
-    ; CPU HACK: Monthly kWh hundredths = ((W * H) / 10) * 30
+    ; HACK: Monthly kWh hundredths = ((W * H) / 10) * 30
     mov rax, [rsi + OFFSET_WATT]
     imul rax, [rsi + OFFSET_HOURS]
     call fast_divmod10
-    lea rax, [rax + rax * 2]    ; rax = daily * 3
-    lea rax, [rax + rax * 4]    ; rax = (daily * 3) * 5 = daily * 15
-    add rax, rax                ; rax = daily * 30
+    lea rax, [rax + rax * 2]    ; * 3
+    lea rax, [rax + rax * 4]    ; * 15
+    add rax, rax                ; * 30
     mov r13, rax                ; r13 = monthly kWh hundredths
 
-    ; CPU HACK: Cost hundredths = (monthly_hundredths * rate_hundredths) / 100 via fast_divmod100
+    ; HACK: Cost hundredths = (monthly * rate) / 100 via fast_divmod100
     mov rax, r13
     imul rax, r12
     call fast_divmod100
-    mov r15, rax                ; r15 = appliance monthly cost (hundredths)
+    mov r15, rax                ; r15 = appliance cost (centavos)
     add r14, r15
 
-    ; CPU HACK: Format cost (whole + frac) via fast_divmod100
+    ; HACK: split cost (pesos + centavos) via fast_divmod100
     mov rax, r15
     call fast_divmod100
     mov [rsp + 40], rax         ; 6th arg: cost whole
     mov [rsp + 48], rdx         ; 7th arg: cost frac
 
-    ; CPU HACK: Format monthly kWh (whole + frac) via fast_divmod100
+    ; HACK: split monthly kWh via fast_divmod100
     mov rax, r13
     call fast_divmod100
     mov r9, rax                 ; 4th arg: monthly kWh whole
@@ -1368,7 +1363,7 @@ calculate_bill:
     jmp .bill_loop
 
 .bill_done:
-    ; CPU HACK: Format grand total via fast_divmod100
+    ; HACK: split grand total via fast_divmod100
     mov rax, r14
     call fast_divmod100
     mov r8, rdx                 ; 3rd arg: total frac
@@ -1388,10 +1383,10 @@ calculate_bill:
     ret
 
 ; ------------------------------------------------------------------------------
-; energy_ranking: Feature 7 - Sorts appliances by monthly kWh descending
+; energy_ranking: [7] sort appliances descending by monthly kWh
 ; HACKS:
-; 1. Uses CMOVG for branchless selection sort (eliminates pipeline branch stalls)
-; 2. Uses fast_divmod10 and fast_divmod100 (0 hardware DIV cycles)
+; 1. CMOVG sa selection sort (branchless -> iwas pipeline stalls)
+; 2. fast_divmod10 & fast_divmod100 (0 DIV cycles)
 ; ------------------------------------------------------------------------------
 energy_ranking:
     push rbp
@@ -1414,7 +1409,7 @@ energy_ranking:
     jmp .rank_ret
 
 .has_records:
-    ; 1. Populate rank_indices and rank_kwh, compute total monthly kWh
+    ; 1. fill rank_indices & rank_kwh + sum grand total
     xor ebx, ebx
     xor r14, r14                ; grand total monthly kWh
     lea r10, [rank_indices]
@@ -1424,7 +1419,7 @@ energy_ranking:
     cmp rbx, [appliance_count]
     jge .done_pop
 
-    ; CPU HACK: rax = rbx * 72
+    ; HACK: rax = rbx * 72
     lea rax, [rbx + rbx * 8]
     shl rax, 3
     lea rsi, [appliance_table]
@@ -1446,7 +1441,7 @@ energy_ranking:
     jmp .pop_loop
 
 .done_pop:
-    ; 2. Selection sort descending by rank_kwh
+    ; 2. selection sort pababa by rank_kwh
     xor ebx, ebx                ; i = 0
     lea r10, [rank_indices]
     lea r11, [rank_kwh]
@@ -1465,11 +1460,10 @@ energy_ranking:
     cmp r13, [appliance_count]
     jge .swap_check
 
-    ; CPU HACK: Branchless inner sort tracking using CMOVG
-    ; Eliminates branch mispredictions on every array element comparison!
+    ; HACK: branchless max tracking gamit CMOVG (no jump = no branch mispredict)
     mov rax, [r11 + r13 * 8]
     cmp rax, [r11 + r12 * 8]
-    cmovg r12, r13              ; If rank_kwh[j] > rank_kwh[max_idx], max_idx = j (branchless!)
+    cmovg r12, r13              ; pag rank_kwh[j] > rank_kwh[max_idx], update max_idx
 
     inc r13
     jmp .sort_inner
@@ -1478,13 +1472,13 @@ energy_ranking:
     cmp r12, rbx
     je .next_outer
 
-    ; Swap rank_kwh[i] and rank_kwh[max_idx]
+    ; swap rank_kwh[i] & rank_kwh[max_idx]
     mov rax, [r11 + rbx * 8]
     mov rdx, [r11 + r12 * 8]
     mov [r11 + rbx * 8], rdx
     mov [r11 + r12 * 8], rax
 
-    ; Swap rank_indices[i] and rank_indices[max_idx]
+    ; swap rank_indices[i] & rank_indices[max_idx]
     mov rax, [r10 + rbx * 8]
     mov rdx, [r10 + r12 * 8]
     mov [r10 + rbx * 8], rdx
@@ -1495,7 +1489,7 @@ energy_ranking:
     jmp .sort_outer
 
 .sort_done:
-    ; 3. Print ranked table
+    ; 3. print ranked table
     lea rcx, [tbl_rank_hdr]
     call printf
 
@@ -1510,13 +1504,13 @@ energy_ranking:
     mov r12, [r10 + rbx * 8]     ; original record index
     mov r13, [r11 + rbx * 8]     ; monthly kWh hundredths
 
-    ; CPU HACK: rax = r12 * 72
+    ; HACK: rax = r12 * 72
     lea rax, [r12 + r12 * 8]
     shl rax, 3
     lea rsi, [appliance_table]
     add rsi, rax
 
-    ; Calculate percentage: (monthly_kwh * 10000) / total_kwh -> gives percent in hundredths
+    ; % share: (monthly_kwh * 10000) / total_kwh -> percent sa hundredths
     xor r15, r15
     test r14, r14
     jz .pct_zero
@@ -1527,20 +1521,20 @@ energy_ranking:
     mov r15, rax                ; r15 = percent in hundredths
 .pct_zero:
 
-    ; CPU HACK: Format share percent via fast_divmod100
+    ; HACK: split share percent via fast_divmod100
     mov rax, r15
     call fast_divmod100
     mov [rsp + 48], rax         ; 7th arg: percent whole
     mov [rsp + 56], rdx         ; 8th arg: percent frac
 
-    ; CPU HACK: Format monthly kWh via fast_divmod100
+    ; HACK: split monthly kWh via fast_divmod100
     mov rax, r13
     call fast_divmod100
     mov [rsp + 32], rax         ; 5th arg: monthly kWh whole
     mov [rsp + 40], rdx         ; 6th arg: monthly kWh frac
 
     lea rcx, [tbl_rank_row]
-    lea rdx, [rbx + 1]          ; CPU HACK: LEA for 1-based rank without modifying loop counter
+    lea rdx, [rbx + 1]          ; HACK: LEA pang 1-based rank nang di ginagalaw rbx
     mov r8, [rsi + OFFSET_ID]   ; 3rd arg: ID
     lea r9, [rsi + OFFSET_NAME] ; 4th arg: Name
     call printf
@@ -1552,18 +1546,18 @@ energy_ranking:
     lea rcx, [tbl_rank_ftr]
     call printf
 
-    ; Highlight #1 consumer
+    ; highlight #1 top consumer
     lea r10, [rank_indices]
     lea r11, [rank_kwh]
     mov r12, [r10]              ; top record index
-    ; CPU HACK: rax = r12 * 72
+    ; HACK: rax = r12 * 72
     lea rax, [r12 + r12 * 8]
     shl rax, 3
     lea rsi, [appliance_table]
     add rsi, rax
-    mov r13, [r11]              ; top kwh hundredths
+    mov r13, [r11]              ; top kWh hundredths
 
-    ; Top percentage
+    ; % share ng top 1
     xor r15, r15
     test r14, r14
     jz .top_pct_zero
@@ -1574,13 +1568,13 @@ energy_ranking:
     mov r15, rax
 .top_pct_zero:
 
-    ; CPU HACK: Format top pct via fast_divmod100
+    ; HACK: split top % via fast_divmod100
     mov rax, r15
     call fast_divmod100
     mov [rsp + 40], rax         ; 6th arg: pct whole
     mov [rsp + 48], rdx         ; 7th arg: pct frac
 
-    ; CPU HACK: Format top monthly via fast_divmod100
+    ; HACK: split top monthly kWh via fast_divmod100
     mov rax, r13
     call fast_divmod100
     mov r9, rax                 ; 4th arg: monthly whole
@@ -1603,8 +1597,8 @@ energy_ranking:
     ret
 
 ; ------------------------------------------------------------------------------
-; energy_recommendations: Feature 8 - Rule-based energy saving advice
-; HACK: Uses fast_divmod10 and fast_divmod100 (0 hardware DIV cycles)
+; energy_recommendations: [8] rule-based tips per appliance
+; HACK: fast_divmod10 & fast_divmod100 (0 DIV cycles)
 ; ------------------------------------------------------------------------------
 energy_recommendations:
     push rbp
@@ -1633,7 +1627,7 @@ energy_recommendations:
     cmp rbx, [appliance_count]
     jge .rec_general
 
-    ; CPU HACK: rax = rbx * 72
+    ; HACK: rax = rbx * 72
     lea rax, [rbx + rbx * 8]
     shl rax, 3
     lea rsi, [appliance_table]
@@ -1642,7 +1636,7 @@ energy_recommendations:
     mov r12, [rsi + OFFSET_WATT]
     mov r13, [rsi + OFFSET_HOURS]
 
-    ; CPU HACK: Monthly kWh = ((W * H) / 10) * 30
+    ; HACK: Monthly kWh = ((W * H) / 10) * 30
     mov rax, r12
     imul rax, r13
     call fast_divmod10
@@ -1651,7 +1645,7 @@ energy_recommendations:
     add rax, rax
     mov r14, rax                ; r14 = monthly kWh hundredths
 
-    ; CPU HACK: Print device subheader via fast_divmod100
+    ; HACK: print device subheader via fast_divmod100
     mov rax, r14
     call fast_divmod100
     mov [rsp + 40], rax         ; 6th arg: monthly whole
@@ -1664,24 +1658,24 @@ energy_recommendations:
     mov r9, r12                 ; 4th arg: wattage
     call printf
 
-    ; Condition A: High wattage (> 1000 W)
+    ; Check A: mataas wattage (> 1000 W)
     cmp r12, 1000
     jbe .chk_hours
     lea rcx, [rec_high_watt]
     call printf
 
 .chk_hours:
-    ; Condition B: Prolonged operating hours (> 12 hrs/day)
+    ; Check B: matagal gamit (> 12 hrs/day)
     cmp r13, 12
     jbe .chk_monthly
     lea rcx, [rec_long_hours]
     call printf
 
 .chk_monthly:
-    ; Condition C: Monthly consumption tiers
-    ; High: > 100.00 kWh (10000 hundredths)
-    ; Moderate: 50.00 - 100.00 kWh (5000 - 10000 hundredths)
-    ; Low: < 50.00 kWh (< 5000 hundredths)
+    ; Check C: usage tiers
+    ; High: > 100.00 kWh (10000)
+    ; Moderate: 50.00 - 100.00 kWh (5000 - 10000)
+    ; Low: < 50.00 kWh (< 5000)
     cmp r14, 10000
     jbe .chk_mod
     lea rcx, [rec_high_cons]
