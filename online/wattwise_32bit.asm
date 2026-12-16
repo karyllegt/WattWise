@@ -1,13 +1,13 @@
 ; =============================================================================
 ; WattWise - Household Electricity Consumption Tracker
-; Portable online-compiler build: 32-bit NASM / Linux int 0x80
-; Target: JDoodle NASM and OneCompiler Assembly (32-bit sample environment)
-; No C library, no external libraries, no separate build commands.
+; Online compiler build: 32-bit NASM / Linux int 0x80 syscalls
+; Target: JDoodle NASM / OneCompiler Assembly (32-bit)
+; Pure syscalls lang to - no libc, no external libs, no build flags needed.
 ;
-; Paste this entire file into the NASM/Assembly editor and press Run.
-; Appliance record: ID (4) + Wattage (4) + Hours/day (4) + Name (32) = 44 bytes.
-; Maximum records: 20. Consumption is stored in hundredths of kWh.
-; Electricity rate is entered in PHP per kWh (e.g. 12.50).
+; Copy-paste lang sa online compiler tapos hit Run.
+; Record layout: ID (4) + Wattage (4) + Hours/day (4) + Name (32) = 44 bytes.
+; Max 20 records. Usage naka-save sa hundredths ng kWh (para iwas float).
+; Rate naka-PHP per kWh (e.g. 12.50).
 ; =============================================================================
 
 BITS 32
@@ -227,7 +227,7 @@ exit_program:
     int 0x80
 
 ; -----------------------------------------------------------------------------
-; print_z: print null-terminated string at ESI. Preserves general registers.
+; print_z: print null-terminated string sa ESI (preserved lahat ng regs)
 ; -----------------------------------------------------------------------------
 print_z:
     push eax
@@ -258,9 +258,9 @@ print_z:
     ret
 
 ; -----------------------------------------------------------------------------
-; read_line: reads one line from stdin into linebuf; returns length in EAX.
-; Returns -1 on EOF before any character. Reads one byte per syscall so pasted
-; multi-line test input is not accidentally consumed as one line.
+; read_line: basa ng 1 line from stdin papuntang linebuf; length nasa EAX.
+; Return -1 pag EOF agad. Note: byte-by-byte yung SYS_READ para di makain
+; nang sabay-sabay pag multi-line yung pinaste sa online compiler.
 ; -----------------------------------------------------------------------------
 read_line:
     push ebp
@@ -303,8 +303,8 @@ read_line:
     ret
 
 ; -----------------------------------------------------------------------------
-; parse_uint: ESI -> decimal digits. Returns EAX=value, CF=0; invalid CF=1.
-; Allows surrounding spaces but no signs or other trailing characters.
+; parse_uint: ESI -> ASCII digits. Return EAX=value, CF=0; pag invalid, CF=1.
+; Pwede leading/trailing spaces pero bawal +/- signs or garbage chars.
 ; -----------------------------------------------------------------------------
 parse_uint:
     push ebx
@@ -361,9 +361,9 @@ parse_uint:
     ret
 
 ; -----------------------------------------------------------------------------
-; parse_rate: ESI -> decimal PHP rate such as 12, 12.5, or 12.50.
-; Returns EAX=centavos, CF=0 on success; CF=1 on invalid input.
-; Accepts at most two fractional digits and a maximum rate of PHP 100.00.
+; parse_rate: ESI -> PHP rate string like 12, 12.5, or 12.50.
+; Return EAX=centavos, CF=0 pag ok; CF=1 pag invalid.
+; Max 2 decimal places lang tapos cap sa PHP 100.00.
 ; -----------------------------------------------------------------------------
 parse_rate:
     push ebx
@@ -429,7 +429,7 @@ parse_rate:
     inc edi
     jmp .pr_trailing
 .pr_fraction_end:
-    ; A single fractional digit is interpreted as tenths (12.5 = 12.50).
+    ; pag 1 decimal digit lang, tenths na yun (hal. 12.5 -> 12.50)
     jmp .pr_trailing
 .pr_trailing:
     mov dl, [edi]
@@ -460,7 +460,7 @@ parse_rate:
     ret
 
 ; -----------------------------------------------------------------------------
-; print_uint: print unsigned integer in EAX. Preserves EAX and other registers.
+; print_uint: print unsigned int sa EAX (safe lahat ng regs)
 ; -----------------------------------------------------------------------------
 print_uint:
     push eax
@@ -497,7 +497,7 @@ print_uint:
     ret
 
 ; -----------------------------------------------------------------------------
-; print_fixed: print EAX as a number with two decimal places (hundredths).
+; print_fixed: print EAX with 2 decimal places (naka-hundredths kasi)
 ; -----------------------------------------------------------------------------
 print_fixed:
     push eax
@@ -526,7 +526,7 @@ print_fixed:
     ret
 
 ; -----------------------------------------------------------------------------
-; print_u64: print unsigned 64-bit integer in EDX:EAX.
+; print_u64: print 64-bit uint galing EDX:EAX (para di mag-overflow total bill)
 ; -----------------------------------------------------------------------------
 print_u64:
     push eax
@@ -568,7 +568,7 @@ print_u64:
     ret
 
 ; -----------------------------------------------------------------------------
-; print_fixed64: print EDX:EAX as hundredths with two decimal places.
+; print_fixed64: print EDX:EAX with 2 decimals (hundredths)
 ; -----------------------------------------------------------------------------
 print_fixed64:
     push eax
@@ -606,7 +606,7 @@ print_fixed64:
     ret
 
 ; -----------------------------------------------------------------------------
-; ask_uint: ESI=prompt. Reads and parses one unsigned integer. CF=1 on error.
+; ask_uint: ESI=prompt. Ask user tapos parse uint. CF=1 pag bad input.
 ; -----------------------------------------------------------------------------
 ask_uint:
     call print_z
@@ -621,7 +621,7 @@ ask_uint:
     ret
 
 ; -----------------------------------------------------------------------------
-; pause_menu
+; pause_menu: wait muna ng Enter bago balik sa menu
 ; -----------------------------------------------------------------------------
 pause_menu:
     mov esi, press_enter
@@ -630,7 +630,7 @@ pause_menu:
     ret
 
 ; -----------------------------------------------------------------------------
-; calc_monthly: EDI=record, returns EAX=monthly consumption in hundredths kWh.
+; calc_monthly: EDI=record ptr, return EAX=monthly kWh (naka-hundredths)
 ; -----------------------------------------------------------------------------
 calc_monthly:
     mov eax, [edi+OFF_WATTS]
@@ -639,7 +639,7 @@ calc_monthly:
     ret
 
 ; -----------------------------------------------------------------------------
-; find_id: target_id global. Returns EDI=record pointer or EDI=0.
+; find_id: hanap ng target_id. Return EDI=record ptr, or 0 pag di nahanap.
 ; -----------------------------------------------------------------------------
 find_id:
     mov ecx, [appliance_count]
@@ -659,7 +659,7 @@ find_id:
     ret
 
 ; -----------------------------------------------------------------------------
-; copy_name_to_record: EDI=record pointer. Copies linebuf into 32-byte name.
+; copy_name_to_record: EDI=record ptr. Copy linebuf sa 32-byte name field.
 ; -----------------------------------------------------------------------------
 copy_name_to_record:
     push eax
@@ -686,7 +686,7 @@ copy_name_to_record:
     ret
 
 ; -----------------------------------------------------------------------------
-; register_appliance
+; register_appliance: add bagong appliance
 ; -----------------------------------------------------------------------------
 register_appliance:
     mov esi, hdr_register
@@ -759,7 +759,7 @@ register_appliance:
     ret
 
 ; -----------------------------------------------------------------------------
-; view_appliances
+; view_appliances: list lahat ng registered appliances
 ; -----------------------------------------------------------------------------
 view_appliances:
     mov esi, hdr_view
@@ -805,7 +805,7 @@ view_appliances:
     ret
 
 ; -----------------------------------------------------------------------------
-; update_appliance
+; update_appliance: edit existing appliance by ID
 ; -----------------------------------------------------------------------------
 update_appliance:
     mov esi, hdr_update
@@ -891,7 +891,7 @@ update_appliance:
     ret
 
 ; -----------------------------------------------------------------------------
-; delete_appliance
+; delete_appliance: delete record tapos shift pakaliwa yung natira
 ; -----------------------------------------------------------------------------
 delete_appliance:
     mov esi, hdr_delete
@@ -940,7 +940,7 @@ delete_appliance:
     ret
 
 ; -----------------------------------------------------------------------------
-; calculate_consumption
+; calculate_consumption: compute daily & monthly kWh per appliance + total
 ; -----------------------------------------------------------------------------
 calculate_consumption:
     mov esi, hdr_consumption
@@ -1009,9 +1009,9 @@ calculate_consumption:
     ret
 
 ; -----------------------------------------------------------------------------
-; calculate_bill. Rate is entered in PHP and stored internally as centavos.
-; Per-device bill in centavos = monthly_kWh_hundredths * rate_centavos / 100.
-; Household total is accumulated as a 64-bit value.
+; calculate_bill: rate input naka-PHP, stored internally as centavos.
+; per-device bill (centavos) = monthly_kWh_hundredths * rate_centavos / 100.
+; 64-bit gamit sa grand total para safe sa malalaking bill.
 ; -----------------------------------------------------------------------------
 calculate_bill:
     mov esi, hdr_bill
@@ -1081,7 +1081,7 @@ calculate_bill:
     ret
 
 ; -----------------------------------------------------------------------------
-; energy_ranking: build monthly usage array and sort descending.
+; energy_ranking: gawa ng monthly usage array tapos sort descending
 ; -----------------------------------------------------------------------------
 energy_ranking:
     mov esi, hdr_ranking
@@ -1195,7 +1195,7 @@ energy_ranking:
     ret
 
 ; -----------------------------------------------------------------------------
-; energy_recommendations
+; energy_recommendations: tips per appliance + general tips
 ; -----------------------------------------------------------------------------
 energy_recommendations:
     mov esi, hdr_recommend

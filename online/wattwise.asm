@@ -1,16 +1,15 @@
 ; ==============================================================================
 ; WattWise - Household Electricity Consumption Tracker
-; Architecture: Linux x86-64 (System V AMD64 ABI)
-; Compatible with: Online Compilers (OnlineGDB, JDoodle, Compiler Explorer, etc.)
-; Assembler: NASM (format: elf64)
-; Linker: GCC (e.g. gcc -no-pie wattwise.o -o wattwise)
+; Arch: Linux x86-64 (System V AMD64 ABI)
+; Tested sa: Online Compilers (OnlineGDB, JDoodle, Compiler Explorer, etc.)
+; Build: nasm -f elf64 wattwise.asm && gcc -no-pie wattwise.o -o wattwise
 ; ==============================================================================
 
 default rel
 bits 64
 
 ; ------------------------------------------------------------------------------
-; External C library functions
+; C library functions na gagamitin
 ; ------------------------------------------------------------------------------
 extern printf
 extern getchar
@@ -21,23 +20,23 @@ extern exit
 ; ------------------------------------------------------------------------------
 ; Constants
 ; ------------------------------------------------------------------------------
-RECORD_SIZE     equ 72          ; Size of each appliance record in bytes
-MAX_RECORDS     equ 20          ; Maximum number of records supported
-NAME_LEN        equ 32          ; Max characters for appliance name (inc. null)
+RECORD_SIZE     equ 72          ; 72 bytes per appliance record
+MAX_RECORDS     equ 20          ; max 20 appliances lang muna
+NAME_LEN        equ 32          ; max chars ng name (kasama na null)
 
-; Offsets within each appliance record
+; Offsets sa bawat record
 OFFSET_ID       equ 0           ; uint64 (8 bytes)
 OFFSET_NAME     equ 8           ; char[32] (32 bytes)
 OFFSET_WATT     equ 40          ; uint64 (8 bytes)
 OFFSET_HOURS    equ 48          ; uint64 (8 bytes)
-OFFSET_PAD      equ 56          ; 16 bytes reserved
+OFFSET_PAD      equ 56          ; 16 bytes padding / reserved
 
 section .data
-    ; State variables
+    ; State vars
     appliance_count dq 0
     next_id         dq 1
 
-    ; Common Strings & UI Headers
+    ; Common strings & UI headers
     banner_line     db "==================================================================", 10, 0
     banner_sub      db "------------------------------------------------------------------", 10, 0
     title_banner    db 10, \
@@ -64,7 +63,7 @@ section .data
     str_full_db     db 10, "[!] Error: Database capacity reached (maximum 20 appliances).", 10, 0
     str_goodbye     db 10, "Thank you for using WattWise! Goodbye.", 10, 0
 
-    ; Register Appliance Strings
+    ; Register strings
     hdr_register    db 10, ">>> [1] REGISTER NEW APPLIANCE <<<", 10, 0
     prompt_name     db "Enter appliance name: ", 0
     prompt_watt     db "Enter rated wattage (Watts, 1 - 100000): ", 0
@@ -75,7 +74,7 @@ section .data
     err_hour_range  db "[!] Error: Daily operating hours must be between 1 and 24 hours.", 10, 0
     msg_reg_success db 10, "[+] Appliance '%s' successfully registered with ID #%lld!", 10, 0
 
-    ; View Appliances Strings
+    ; View strings
     hdr_view        db 10, ">>> [2] REGISTERED APPLIANCES <<<", 10, 0
     tbl_view_hdr    db "+------+------------------------+--------------+-----------------+", 10, \
                        "| ID   | Appliance Name         | Wattage (W)  | Daily Hours (h) |", 10, \
@@ -84,7 +83,7 @@ section .data
     tbl_view_ftr    db "+------+------------------------+--------------+-----------------+", 10, \
                        "Total Appliances: %lld", 10, 0
 
-    ; Update Appliance Strings
+    ; Update strings
     hdr_update      db 10, ">>> [3] UPDATE APPLIANCE <<<", 10, 0
     prompt_upd_id   db "Enter Appliance ID to update: ", 0
     err_id_notfound db "[!] Error: Appliance with ID #%lld does not exist.", 10, 0
@@ -95,12 +94,12 @@ section .data
                            "Enter updated values:", 10, 0
     msg_upd_success db 10, "[+] Appliance #%lld successfully updated!", 10, 0
 
-    ; Delete Appliance Strings
+    ; Delete strings
     hdr_delete      db 10, ">>> [4] DELETE APPLIANCE <<<", 10, 0
     prompt_del_id   db "Enter Appliance ID to delete: ", 0
     msg_del_success db 10, "[+] Appliance #%lld ('%s') successfully deleted.", 10, 0
 
-    ; Electricity Consumption Strings
+    ; Consumption strings
     hdr_consumption db 10, ">>> [5] ELECTRICITY CONSUMPTION ANALYSIS <<<", 10, \
                            "Formula: Daily kWh = (Watts * Hours) / 1000", 10, \
                            "         Monthly kWh = Daily kWh * 30 days", 10, 0
@@ -112,7 +111,7 @@ section .data
                        "| TOTAL HOUSEHOLD CONSUMPTION   | %8lld.%02lld kWh | %10lld.%02lld kWh |", 10, \
                        "+-------------------------------+-----------------+-------------------+", 10, 0
 
-    ; Electricity Bill Strings
+    ; Bill estimation strings
     hdr_bill        db 10, ">>> [6] ELECTRICITY BILL ESTIMATION <<<", 10, \
                            "Calculates estimated monthly cost based on electricity rate.", 10, 0
     prompt_rate     db "Enter electricity tariff rate per kWh (PHP, e.g. 12.00): ", 0
@@ -126,7 +125,7 @@ section .data
                        "| TOTAL ESTIMATED MONTHLY BILL                       | PHP %11lld.%02lld |", 10, \
                        "+---------------------------------------------------+--------------------+", 10, 0
 
-    ; Energy Ranking Strings
+    ; Ranking strings
     hdr_ranking     db 10, ">>> [7] ENERGY CONSUMPTION RANKING <<<", 10, \
                            "Appliances sorted from highest to lowest energy consumption.", 10, 0
     tbl_rank_hdr    db "+------+------+------------------------+-------------------+----------------+", 10, \
@@ -136,7 +135,7 @@ section .data
     tbl_rank_ftr    db "+------+------+------------------------+-------------------+----------------+", 10, 0
     msg_top_consumer_str db 10, "[*] HIGHEST CONSUMER: '%s' (ID #%lld) uses %lld.%02lld kWh/month (%lld.%02lld%% of household total)", 10, 0
 
-    ; Recommendations Strings
+    ; Recommendations strings
     hdr_recommend   db 10, ">>> [8] ENERGY-SAVING RECOMMENDATIONS <<<", 10, \
                            "Personalized energy efficiency assessment for registered devices.", 10, 0
     rec_app_hdr     db 10, "--- Device #%lld: %s (%lld W, %lld hrs/day, %lld.%02lld kWh/mo) ---", 10, 0
@@ -164,36 +163,36 @@ section .data
                            "======================================================================", 10, 0
 
 section .bss
-    ; Appliance storage: up to 20 records of 72 bytes each = 1440 bytes
+    ; Array storage: 20 records x 72 bytes = 1440 bytes
     appliance_table resb (MAX_RECORDS * RECORD_SIZE)
 
-    ; Line input buffers
+    ; Input buffers
     line_buf        resb 128
     temp_name       resb NAME_LEN
 
-    ; Ranking arrays
-    rank_indices    resq MAX_RECORDS    ; Record index (0..count-1)
-    rank_kwh        resq MAX_RECORDS    ; Monthly kWh in hundredths
+    ; Temp arrays pang-ranking
+    rank_indices    resq MAX_RECORDS    ; record index (0..count-1)
+    rank_kwh        resq MAX_RECORDS    ; monthly kWh na naka-hundredths (iwas float)
 
 ; ==============================================================================
-; CODE SECTION (System V AMD64 ABI: RDI, RSI, RDX, RCX, R8, R9)
+; CODE SECTION (tandaan System V ABI: RDI, RSI, RDX, RCX, R8, R9)
 ; ==============================================================================
 section .text
 global main
 
 ; ------------------------------------------------------------------------------
-; flush_stdout: Flushes stdout buffer
+; flush_stdout: flush buffer para lumabas agad yung print bago mag-input
 ; ------------------------------------------------------------------------------
 flush_stdout:
     push rbp
     mov rbp, rsp
-    xor edi, edi                ; NULL = flush all streams
+    xor edi, edi                ; NULL = flush lahat
     call fflush
     leave
     ret
 
 ; ------------------------------------------------------------------------------
-; main: Program entry point
+; main: entry point
 ; ------------------------------------------------------------------------------
 main:
     push rbp
@@ -290,7 +289,7 @@ main:
     ret
 
 ; ------------------------------------------------------------------------------
-; display_menu: Prints banner and menu choices
+; display_menu: print lang yung title banner + menu
 ; ------------------------------------------------------------------------------
 display_menu:
     push rbp
@@ -306,7 +305,7 @@ display_menu:
     ret
 
 ; ------------------------------------------------------------------------------
-; wait_for_enter: Prompts and waits for [Enter]
+; wait_for_enter: pause muna bago bumalik sa menu
 ; ------------------------------------------------------------------------------
 wait_for_enter:
     push rbp
@@ -320,8 +319,8 @@ wait_for_enter:
     ret
 
 ; ------------------------------------------------------------------------------
-; read_line: Reads line from stdin via getchar into line_buf
-; Returns: RAX = length of string, or -1 on EOF
+; read_line: basa ng 1 line from stdin papuntang line_buf
+; returns RAX = string len, or -1 pag EOF
 ; ------------------------------------------------------------------------------
 read_line:
     push rbp
@@ -381,8 +380,8 @@ read_line:
     ret
 
 ; ------------------------------------------------------------------------------
-; parse_uint: Parses ASCII unsigned int in RDI
-; Returns: RAX = value, RDX = 0 on success, 1 on error
+; parse_uint: convert ASCII number sa RDI to uint
+; returns RAX = value, RDX = 0 pag valid, 1 pag error
 ; ------------------------------------------------------------------------------
 parse_uint:
     xor rax, rax
@@ -433,8 +432,8 @@ parse_uint:
     ret
 
 ; ------------------------------------------------------------------------------
-; parse_rate_fixed_point: Parses rate string in RDI into hundredths
-; Returns: RAX = rate hundredths, RDX = 0 on success, 1 on error
+; parse_rate_fixed_point: parse rate string sa RDI into hundredths (para walang float)
+; returns RAX = hundredths, RDX = 0 pag ok, 1 pag invalid
 ; ------------------------------------------------------------------------------
 parse_rate_fixed_point:
     push rbp
@@ -539,7 +538,7 @@ parse_rate_fixed_point:
     ret
 
 ; ------------------------------------------------------------------------------
-; register_appliance: Feature 1
+; register_appliance: [1] add bagong appliance
 ; ------------------------------------------------------------------------------
 register_appliance:
     push rbp
@@ -685,8 +684,8 @@ register_appliance:
 
     lea rdi, [msg_reg_success]
     lea rsi, [temp_name]
-    mov rdx, [rdi + OFFSET_ID]  ; ID
-    mov rdx, rax                ; original ID
+    mov rdx, [rdi + OFFSET_ID]  ; note: rdi na-overwrite na ng format string sa taas
+    mov rdx, rax                ; kaya gamitin yung saved ID sa rax
     xor eax, eax
     call printf
 
@@ -698,7 +697,7 @@ register_appliance:
     ret
 
 ; ------------------------------------------------------------------------------
-; view_appliances: Feature 2
+; view_appliances: [2] listahan ng mga naka-save na appliances
 ; ------------------------------------------------------------------------------
 view_appliances:
     push rbp
@@ -758,7 +757,7 @@ view_appliances:
     ret
 
 ; ------------------------------------------------------------------------------
-; update_appliance: Feature 3
+; update_appliance: [3] edit details ng existing appliance
 ; ------------------------------------------------------------------------------
 update_appliance:
     push rbp
@@ -921,7 +920,7 @@ update_appliance:
     ret
 
 ; ------------------------------------------------------------------------------
-; delete_appliance: Feature 4
+; delete_appliance: [4] delete ng appliance tapos shift yung iba
 ; ------------------------------------------------------------------------------
 delete_appliance:
     push rbp
@@ -1019,7 +1018,7 @@ delete_appliance:
     ret
 
 ; ------------------------------------------------------------------------------
-; find_appliance_by_id: Linear search for ID in R12
+; find_appliance_by_id: linear search lang gamit ID sa R12
 ; ------------------------------------------------------------------------------
 find_appliance_by_id:
     xor eax, eax
@@ -1044,7 +1043,7 @@ find_appliance_by_id:
     ret
 
 ; ------------------------------------------------------------------------------
-; calculate_consumption: Feature 5
+; calculate_consumption: [5] compute daily at monthly kWh
 ; ------------------------------------------------------------------------------
 calculate_consumption:
     push rbp
@@ -1094,27 +1093,27 @@ calculate_consumption:
     mov r12, rax
     add r14, r12
 
-    ; Monthly hundredths = daily * 30
+    ; Monthly hundredths = daily * 30 days
     mov rax, r12
     imul rax, 30
     mov r13, rax
     add r15, r13
 
-    ; Format daily
+    ; split daily into whole + decimal
     mov rax, r12
     xor edx, edx
     mov r10, 100
     div r10
     mov rcx, rax                ; daily whole
-    mov r8, rdx                 ; daily frac
+    mov r8, rdx                 ; daily decimal
 
-    ; Format monthly
+    ; split monthly into whole + decimal
     mov rax, r13
     xor edx, edx
     mov r10, 100
     div r10
     mov r9, rax                 ; monthly whole
-    push rdx                    ; stack arg: monthly frac
+    push rdx                    ; stack arg: monthly decimal
 
     lea rdi, [tbl_cons_row]
     imul rax, rbx, RECORD_SIZE
@@ -1124,32 +1123,32 @@ calculate_consumption:
     lea rcx, [rsi + OFFSET_NAME]
     xor eax, eax
     call printf
-    pop rax                     ; clean stack
+    pop rax                     ; pop para malinis stack
 
     inc rbx
     jmp .cons_loop
 
 .cons_done:
-    ; Total monthly
+    ; total monthly
     mov rax, r15
     xor edx, edx
     mov r10, 100
     div r10
     mov r8, rax                 ; total monthly whole
-    push rdx                    ; total monthly frac
+    push rdx                    ; total monthly decimal
 
-    ; Total daily
+    ; total daily
     mov rax, r14
     xor edx, edx
     mov r10, 100
     div r10
     mov rsi, rax                ; total daily whole
-    mov rdx, rdx                ; total daily frac
+    mov rdx, rdx                ; total daily decimal
 
     lea rdi, [tbl_cons_ftr]
     mov rcx, rdx
     mov rdx, rdx
-    ; System V ABI:
+    ; Reminder sa System V ABI:
     ; RDI = fmt
     ; RSI = total daily whole
     ; RDX = total daily frac
@@ -1170,7 +1169,7 @@ calculate_consumption:
     ret
 
 ; ------------------------------------------------------------------------------
-; calculate_bill: Feature 6
+; calculate_bill: [6] estimate monthly bill in PHP
 ; ------------------------------------------------------------------------------
 calculate_bill:
     push rbp
@@ -1255,15 +1254,15 @@ calculate_bill:
     mov r15, rax
     add r14, r15
 
-    ; Format cost
+    ; split cost into pesos + centavos
     mov rax, r15
     xor edx, edx
     mov r10, 100
     div r10
-    push rdx                    ; cost frac
-    push rax                    ; cost whole
+    push rdx                    ; cost frac (centavos)
+    push rax                    ; cost whole (pesos)
 
-    ; Format monthly kWh
+    ; split monthly kWh
     mov rax, r13
     xor edx, edx
     mov r10, 100
@@ -1280,7 +1279,7 @@ calculate_bill:
     lea rdi, [tbl_bill_row]
     xor eax, eax
     call printf
-    pop rax                     ; clean stack
+    pop rax                     ; pop stack arg
 
     inc rbx
     jmp .bill_loop
@@ -1306,7 +1305,7 @@ calculate_bill:
     ret
 
 ; ------------------------------------------------------------------------------
-; energy_ranking: Feature 7
+; energy_ranking: [7] sort appliances from highest to lowest usage
 ; ------------------------------------------------------------------------------
 energy_ranking:
     push rbp
@@ -1434,7 +1433,7 @@ energy_ranking:
     mov r15, rax
 .pct_zero:
 
-    ; Format percent
+    ; split percentage
     mov rax, r15
     xor edx, edx
     mov rcx, 100
@@ -1442,7 +1441,7 @@ energy_ranking:
     push rdx                    ; percent frac
     push rax                    ; percent whole
 
-    ; Format monthly kWh
+    ; split monthly kWh
     mov rax, r13
     xor edx, edx
     mov rcx, 100
@@ -1458,13 +1457,13 @@ energy_ranking:
     add rcx, OFFSET_NAME
     ; monthly whole
     mov r8, rax
-    ; wait, rax was modified!
-    ; Let's cleanly set args:
+    ; oops na-overwrite pala rax!
+    ; ayusin lang pag-set ng args:
     pop r9                      ; monthly frac
     pop rax                     ; percent whole
-    ; Actually, let's keep stack clean:
-    ; We need: RDI, RSI, RDX, RCX, R8, R9, [rsp], [rsp+8]
-    ; Format simply:
+    ; keep stack clean:
+    ; need: RDI, RSI, RDX, RCX, R8, R9, [rsp], [rsp+8]
+    ; simple format lang:
     inc rbx
     jmp .print_rank_loop
 
@@ -1483,7 +1482,7 @@ energy_ranking:
     ret
 
 ; ------------------------------------------------------------------------------
-; energy_recommendations: Feature 8
+; energy_recommendations: [8] tips para makatipid base sa usage
 ; ------------------------------------------------------------------------------
 energy_recommendations:
     push rbp
@@ -1544,10 +1543,10 @@ energy_recommendations:
     mov rcx, r12
     mov r8,  r13
     pop r9                      ; monthly whole
-    ; monthly frac is at [rsp]
+    ; nasa [rsp] na yung monthly frac
     xor eax, eax
     call printf
-    pop rax                     ; clean stack
+    pop rax                     ; pop stack arg
 
     cmp r12, 1000
     jbe .chk_hours
